@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>myPos - Secret Santa | 2024</title>
+
+        <!-- Material-UI Styles -->
+        <link rel="stylesheet"
+            href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap"
+            />
+        <link rel="stylesheet" href="materialize/css/materialize.min.css">
+        <!-- jQuery JS -->
+        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        <!-- Material-UI JavaScript -->
+        <script src="materialize/js/materialize.min.js"></script>
+        <script
+            src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+        <script
+            src="https://cdn.rawgit.com/davidshimjs/qrcodejs/gh-pages/qrcode.min.js"></script>
+        <link href="https://fonts.googleapis.com/icon?family=Material+Icons"
+            rel="stylesheet">
+        <!-- qrcode-reader core CSS file -->
+        <link rel="stylesheet"
+            href="qrcode-reader-master/css/qrcode-reader.min.css">
+        <script
+            src="https://cdn.rawgit.com/davidshimjs/qrcodejs/gh-pages/qrcode.min.js"></script>
+        <!-- qrcode-reader core JS file -->
+        <script src="qrcode-reader-master/js/qrcode-reader.min.js"></script>
+        <script>
+        $(document).ready(function () {
+            $('.tabs').tabs();
+            $('.tooltipped').tooltip();
+            $('select').formSelect();
+            
+            $.qrCodeReader.jsQRpath = "qrcode-reader-master/js/jsQR/jsQR.js";
+            $.qrCodeReader.beepPath = "qrcode-reader-master/audio/beep.mp3";
+            $("#openreader-btn").qrCodeReader({
+                target: "#target-input",
+                audioFeedback: true,
+                multiple: true,
+                skipDuplicates: false,
+                callback: function(codes) {
+                    console.log(codes);
+                }
+            });
+
+            //button listner
+             $(document).on("click", "#generateDist", function () {
+                generateDist();
+            });
+
+            $(document).on("click", "#generateQR", function () {
+                var selected = $('#santaSelection').val();
+                console.log("Santa:",selected);
+                if(selected){
+                    generateQR(selected);
+                }else{
+                    alert('Please select your name and try!');
+                }
+            });
+
+            $(document).on("click", "#generateEmail", function () {
+                var selected = $('#santaSelection').val();
+                var version = localStorage.getItem("version");
+                console.log("Santa:",selected);
+                if(selected){
+                    var list = JSON.parse(localStorage.getItem('encryptedList'));
+                    list.map((value)=>{
+                        if(value.santa.id == selected){                    
+                            $.post('/reveal-participant', {pair:JSON.stringify(value), version}, function(response) {
+                                console.log('Response from server:', response);
+                            }).fail(function(error) {
+                                console.log('Error:', error);
+                            });
+                        }
+                    });
+                }else{
+                    alert('Please select your name and try!');
+                }
+            });
+
+            //load json file
+            $.ajax({
+                url: "/latestDis",
+                type: 'GET',
+                success: function (data) {
+                    //console.log(data);
+                    $('#distribution').text(data.version);
+                    $.getJSON("dis/" + data.dis, function (data) {
+                        jsonData = data;
+                    }).then((jsonData) => {
+                        localStorage.setItem("version", data.version);
+                        localStorage.setItem("initialList", JSON.stringify(jsonData.initialList));
+                        localStorage.setItem("encryptedList", JSON.stringify(jsonData.encryptedList));
+                    });
+                },
+                error: function (error) {
+                    console.error('Error making GET request:', error);
+                }
+            });            
+            
+            function generateDist(){
+                return;
+                var jsonData = {};
+
+                //load json file
+                $.getJSON('santas.json', function (data) {
+                    jsonData = data;
+                }).then((jsonData) => {
+                    //console.log(jsonData);
+                    var key = generateRandomKey();
+
+                    var participants = shuffleJsonArray(jsonData);
+                    var santas = shuffleJsonArray(jsonData);
+                    var matches = [];
+
+                    do {
+                        var p = getRandomItem(participants);
+                        var s = getRandomItemExcludingId(santas, p.id);
+                        var pair = {
+                            participant: encryptMessage(JSON.stringify(p), key),
+                            participant_gender: p.gender,
+                            santa: s,
+                        };
+                        matches.push(pair);
+                        //remoue used
+                        participants = removeItemById(participants, p.id);
+                        santas = removeItemById(santas, s.id);
+                    } while (participants.length !== 0 && santas.length !== 0);
+
+                    const jsonDataUpdated = jsonData.map(employee => ({
+                        ...employee,
+                        gifted: false
+                    }));
+
+                    saveDistribution(jsonDataUpdated, matches, key);
+                    //console.log(matches,key);
+                });
+
+            }
+            
+            function saveDistribution(initialList,encryptedList,key){
+                $.ajax({
+                    type: "POST",
+                    url: "/api/saveJson",
+                    contentType: "application/json",
+                    data: JSON.stringify({
+                        initialList, encryptedList, key
+                    }),
+                    success: function (response) {
+                        console.log(response.message);
+                        location.reload();
+                    },
+                    error: function (xhr, status, error) {
+                        console.error("Error:", error);
+                    }
+                });
+            }
+
+            function removeKey(jsonObject, keyToRemove) {
+                // Create a copy of the object to avoid modifying the original
+                const modifiedObject = { ...jsonObject };
+
+                // Check if the key exists in the object
+                if (keyToRemove in modifiedObject) {
+                    // Use the delete operator to remove the key
+                    delete modifiedObject[keyToRemove];
+                }
+
+                // Return the modified object
+                return modifiedObject;
+            }
+
+            // Function to encrypt a message with a key
+            /* function encryptMessage(message, key) {
+                var encryptedMessage = CryptoJS.AES.encrypt(message, key).toString();
+                return encryptedMessage;
+            } */
+            function encryptMessage(message, key) {
+                // Encrypt the message using AES in ECB mode (no IV required)
+                const encryptedMessage = CryptoJS.AES.encrypt(message, key).toString();
+                return encryptedMessage;
+            }
+
+            // Function to decrypt an encrypted message with a key
+            /* function decryptMessage(encryptedMessage, key) {
+                var decryptedBytes = CryptoJS.AES.decrypt(encryptedMessage, key);
+                var decryptedMessage = decryptedBytes.toString(CryptoJS.enc.Utf8);
+                return decryptedMessage;
+            } */
+            function decryptMessage(encryptedMessage, key) {
+                // Decrypt the message using AES in ECB mode (no IV required)
+                const decryptedBytes = CryptoJS.AES.decrypt(encryptedMessage, key);
+                
+                // Convert decrypted bytes to UTF-8 string
+                const decryptedMessage = decryptedBytes.toString(CryptoJS.enc.Utf8);
+                return decryptedMessage;
+            }
+
+            //KEY Generation
+            /* function generateRandomKey() {
+                // Specify the desired length of the key
+                const length = 16; //Encryption Key Size (16) for 128bit
+                const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+                let key = '';
+
+                for (let i = 0; i < length; i++) {
+                    const randomIndex = Math.floor(Math.random() * characters.length);
+                    key += characters.charAt(randomIndex);
+                }
+                return key;
+            } */
+            function generateRandomKey() {
+                const length = 16; // 128-bit key (16 characters)
+                const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+                let key = '';
+
+                for (let i = 0; i < length; i++) {
+                    const randomIndex = Math.floor(Math.random() * characters.length);
+                    key += characters.charAt(randomIndex);
+                }
+                return key;
+            }
+
+            // Example usage
+            //var originalMessage = "Hello, World!"; // Replace with your message
+            //var encryptionKey = '<k\"|)MTE!ludN>4Q:G(<WBiBc%VRs~1ex6A%9Hh4?DzOx4dpJ@4!*NZpV{X$TZK<8|uulUjd0JT5A~sHgzHR@&dON}P@rB*gCRHfIQ>VXZ+CipwJ`^#M&:vM#|aOTfdB@*T`q`8d*:Fj}Kpk^l{%&nIROa(8u|gn$lD!UX|Qqo4OHs5s~Z0N:knE}Ieq6J0Z9i5StkC`UFw1z6%gtqj425FNU@IonAU?Y4o6UY?JNx}Rd`<&_1y8:S^\"%h*#OZhbN78&u6hyNd&*vDM)ON:&{lzcS+^06jknm0RUCeA*JhxX5kbw#X7$Ci3ci8P>hiaD!GaT|hxkNNGj\"89c(t$qd\"d:Fee>V6<X^Vo$k#}LHuT#}^R1xPW7nW`25n~kN$_&7w1$q8TFil`d~Lz$uuYN^Zvt{+I>Dyv(C4h_\"&AsZIVb8DBH2Jv`@4mE>SC&S8M)Uxi3BnuAi{gj457a`o6gb%2oaUj<?C3TIy5#WMMhuUs1)b:7IXKCDd+<aA%vs)7CJFb!WGOCm2AafFvrnQ2W)Vfmv<K|~2O<OR|l#2P0^J%hi6z8AUsUyJJGvS}vk!#}r%gLhl2(rbH>ZJRQsGm&Cg5nQq9vDP1cuM1?9@^ki84FzMk#)}`}QQUU(H>@+BnM:i<XMwSuXXFj1<>$4PB^AD{VRPm3mjhQ&N57^(ZRLHh0Gopi@x#zRvg`fnpx0#g8Y6:>#cr@7oQaP\"x>AI7}6@dv$^sYhTRv!<uq%F_zM)5r^a1T4#AgJSkUEJI|wPJeqg$GwpB<+MbxG>|21QN@T8Hk&3@pjpu7UNCUj#PR*Cz*e{g*cGT\"CdyD\"*W9nO|KUDtsX)DYwE&8bb7v:>MhscD(cmQUO?D$$8_IAriBjtz+MggZ3}tFsIB~I7e&Ny%?>1Q~@0+QsQEUKC@V&\">zn0}mG9J0?|RGofNzwmPXIESBNW_+HLPeGb3dILycG%CkN+k!rk{P9GYi?jxS%g7a5D!Z|gmA)S<OI\"Dx50yOf>Qeb_#^UZa(t)(IbYeYV|62'; // Replace with your key
+            //var encryptedMessage = "U2FsdGVkX19KD/6uA/NzBTUc1CLU6/auUFikGnS9JdLU1Wy4E2Tl8wXuncP8Yk4np/+8+uls6dWNT33dS6R/AEghv0gYFgKTz+zK/Kq1Ns0J2UXx6btt04dhUWb/U+CbtXAOInhzpkqZ/CFNk8Y1/KYSGJ/LB7EOlbUG35WMQjAPbaiLrWSRSw7WivGUA1aEEi2WJZ0OZOZSLCzmFmzlFtHOZarTLauWtKHFDKENs3Q="; //encryptMessage(originalMessage, encryptionKey);
+            //var decryptedMessage = decryptMessage(encryptedMessage, encryptionKey);
+
+            // Log the result
+            //console.log("Original Message: " + originalMessage);
+            //console.log("Encrypted Message: " + encryptedMessage);
+            //console.log("Decrypted Message: " + decryptedMessage);
+        });
+
+        function generateQR(qrText){
+            $('#qrcode').html('');
+            var list = JSON.parse(localStorage.getItem('encryptedList'));
+            list.map((value)=>{
+                if(value.santa.id == qrText){                    
+                    document.getElementById("qrcode").innerHTML = "";
+                    var dataToEncode = value.participant;
+
+                    var qrcode = new QRCode(document.getElementById("qrcode"), {
+                        text: dataToEncode,
+                        width: 300,
+                        height: 300,
+                        correctLevel: QRCode.CorrectLevel.L, // Set error correction to low for more capacity
+                    });
+
+                    //$('#qrcode').append('<a id="download-btn" style="display: block; margin-top: 10px;" download = "'+value.santa.name+'.png">Download QR Code</a>');
+                    $('#qrcode').append(value.santa.name + ', please paste this on your gift and handover to HR!');
+                }
+            });
+        }
+            function shuffleJsonArray(jsonArray) {
+                // Clone the array to avoid modifying the original array
+                const shuffledArray = [...jsonArray];
+                // Fisher-Yates (Knuth) Shuffle Algorithm
+                for (let i = shuffledArray.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [shuffledArray[i], shuffledArray[j]] = [shuffledArray[j], shuffledArray[i]];
+                }
+                return shuffledArray;
+            }
+
+            function getRandomItem(jsonArray) {
+                    const randomIndex = Math.floor(Math.random() * jsonArray.length);
+                    return jsonArray[randomIndex];
+            }
+
+            function getRandomItemExcludingId(jsonArray, excludedId) {
+                    // Filter out items with the specified id
+                    const filteredArray = jsonArray.filter(item => item.id !== excludedId);
+
+                    // If there are items remaining after filtering, proceed to select a random item
+                    if (filteredArray.length > 0) {
+                        const randomIndex = Math.floor(Math.random() * filteredArray.length);
+                        return filteredArray[randomIndex];
+                    }
+
+                    // If all items have the excluded id, return null or handle it as needed
+                    return null;
+            }
+
+            function removeItemById(jsonArray, idToRemove) {
+                    const indexToRemove = jsonArray.findIndex(item => item.id === idToRemove);
+                    if (indexToRemove !== -1) {
+                        jsonArray.splice(indexToRemove, 1);
+                    }
+                    return jsonArray;
+            }
+        </script>
+        <style>
+        .tabs .tab a{
+            font-weight: bold;
+        }
+
+        /* Style the select container */
+        .dropdown-content li>span{
+            color: #3A8D3C !important;
+        }
+        .select-wrapper input.select-dropdown:focus{
+            border-bottom: 1px solid #1976D2;
+        }
+        .select-wrapper input.select-dropdown{
+            text-align: center;
+        }
+
+        .reveal_gender_btn{
+            background-color: #3A8D3C;
+        }
+
+        .btn-block {
+            display: block;
+            width: 100%;
+        }
+            table {
+        border-collapse: collapse;
+        width: 100%;
+        }
+        #qrcode {
+            background-color: white;
+            padding-top: 20px;
+        }
+        #qrcode P {
+            margin: 0px;
+        }
+        th, td {
+        text-align: center;
+        padding: 15px;
+        }
+        th {
+        background-color: #3A8D3C;
+        color: white;
+        font-weight: bold;
+        }
+
+        tr:nth-child(even) {
+        background-color: #f1f1f1;
+        }
+
+        tr:hover {
+        background-color: #c1e1ff;
+        }
+
+        .center-align {
+        text-align: center;
+        color: #0288d1;
+        }
+
+        .striped tr:nth-child(odd) {
+        background-color: #e3f2fd;
+        }
+        .card {
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3), 0 0 15px rgba(255, 255, 255, 0.5); /* Festive glow */
+        }
+        .card-content {
+            padding: 30px; /* More spacious look */
+        }
+            /* Christmas Table Header */
+        .christmas-table thead tr {
+            font-weight: bold;
+            border-radius: 10px 10px 0 0;
+        }
+
+        /* Christmas Row Hover Effect */
+        .christmas-table tbody tr:hover {
+            background-color: #ffebee; /* Light red for hover */
+            cursor: pointer;
+        }
+
+        /* Table Borders */
+        .christmas-table {
+            border: 2px solid #d32f2f;
+            border-radius: 10px;
+        }
+
+        .christmas-table th, .christmas-table td {
+            text-align: center;
+            padding: 15px;
+        }
+
+        /* Alternating Rows */
+        .christmas-table tbody tr:nth-child(odd) {
+            background-color: #e8f5e9; /* Light green */
+        }
+
+        .christmas-table tbody tr:nth-child(even) {
+            background-color: #f9fbe7; /* Light yellow */
+        }
+
+        /* Gifted Column Icons */
+        .christmas-table tbody td:last-child {
+            font-weight: bold;
+            color: #d32f2f; /* Red for "Yes" */
+        }
+        .mat-header-row::ng-deep {
+            background-color: black;
+        }
+    </style>
+    </head>
+
+    <body style="background-color: #dbdbdb;">
+        <div id="app" class="container">
+
+            <div class="row">
+                <div class="card z-depth-3"
+                    style="background:
+                    linear-gradient(135deg, #d32f2f, #388e3c); border-radius:
+                    10px 10px 0 0;">
+                    <div class="card-content white-text center-align">
+                        <h5 class="card-title" style="font-family: 'Poppins',
+                            sans-serif;">🎄 WELCOME TO 🎁</h5>
+                        <h3 class="main-title" style="margin-top: -10px;
+                            font-family: 'Poppins', sans-serif; text-shadow: 2px
+                            2px 4px rgba(0, 0, 0, 0.5);">
+                            Secret Santa Game 2025
+                        </h3>
+                        <p class="subtitle" style="font-style: italic;
+                            margin-top: 10px; font-family: 'Poppins',
+                            sans-serif;">
+                            by <strong>myPOS Software Solutions (Pvt) Ltd</strong>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div hidden class="row" style="margin-top:-20px;">
+                <div class="col s6 m6 l6">
+                    <blockquote class="blue-text text-darken-2">
+                        <span>by myPOS Software Solutions (Pvt) Ltd</span>
+                    </blockquote>
+                </div>
+                <div class="col s6 m6 l6">
+                    <blockquote class="blue-text text-darken-2">
+                        <span class="new badge red" data-badge-caption=" |
+                            Distribution"><b id="distribution"></b></span>
+                        <a id="generateDist" style="position: fixed;bottom:
+                            5%;right: 5%;" class="btn-floating btn-large
+                            waves-effect waves-light red"><i
+                                class="material-icons">add</i></a>
+                    </blockquote>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col s12">
+                    <ul class="tabs tabs-fixed-width" swipeable>
+                        <li class="tab col s3"><a class="active"
+                                href="#participants">Participants</a></li>
+                        <li class="tab col s3"><a href="#becomeasanta">Become
+                                a santa</a></li>
+                        <!-- <li class="tab col s3"><a href="#handovergift">Handover
+                                Gift</a></li> -->
+                    </ul>
+                </div>
+                <div id="participants" class="col s12">
+                    <div class="row">
+                        <div class="col s12 m12 l12">
+
+                            <script>
+                                    $(document).ready(function () {
+                                        console.log("Script is running...");
+
+                                        // Fetch the stored value from local storage
+                                        var storedValue = localStorage.getItem('initialList');
+
+                                        // Check if the stored value exists
+                                        if (storedValue) {
+                                            // Parse the stored JSON value
+                                            storedValue = JSON.parse(storedValue);
+
+                                            // Prepare and append table rows dynamically
+                                            var santa_lines = "";
+                                            storedValue.forEach((val) => {
+                                                santa_lines += "<tr>"
+                                                    //+ "<td>" + (val.id || 'N/A') + "</td>"
+                                                    + "<td>" + (val.company || 'N/A') + "</td>"
+                                                    + "<td>" + (val.department || 'N/A') + "</td>"
+                                                    + "<td style='text-align:left;'>" + (val.name || 'N/A') + "</td>"
+                                                    + "<td>" + (val.email || 'N/A') + "</td>"
+                                                    + "<td>" + (val.gender || 'N/A') + "</td>"
+                                                    + "<td>" + (val.gifted ? 'Yes' : 'No') + "</td>"
+                                                    + "</tr>";
+                                            });
+
+                                            // Inject rows into the table body
+                                            $('#santas_list tbody').html(santa_lines);
+
+                                            console.log("Table rows added:", storedValue.length);
+                                        } else {
+                                            console.error("No data found in local storage for 'initialList'.");
+                                        }
+                                    });
+                                </script>
+                            <div class="table-container" style="overflow-x:
+                                auto; margin-top: 20px;">
+                                <table id="santas_list" class="striped
+                                    responsive-table christmas-table"
+                                    style="border-collapse: collapse;">
+                                    <thead>
+                                        <tr style="background-color: #d32f2f;
+                                            color: white;">
+                                            <th>Company</th>
+                                            <th>Department</th>
+                                            <th>Name</th>
+                                            <th>Email</th>
+                                            <th>Gender</th>
+                                            <th>Gifted</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="becomeasanta" class="col s12 m12 l12">
+                    <ul class="collection with-header">
+                        <li class="collection-header" style="text-align:
+                            center;"><h5>REVEAL MY PARTICIPANT</h5></li>
+                        <center><div id="qrcode"></div></center>
+
+                        <li class="collection-item" style="padding-top: 20px;">
+                            <div class="input-field col s12 m12 l12">
+                                <select id="santaSelection"
+                                    class="browser-default">
+                                    <!-- The options will be dynamically added -->
+                                </select>
+                            </div>
+
+                            <script>
+                                // Populate the dropdown with dynamic data
+                                var storedValue = localStorage.getItem('encryptedList');
+                                if (storedValue) {
+                                    storedValue = JSON.parse(storedValue);
+                                    storedValue.sort((a, b) => a.santa.name.localeCompare(b.santa.name));
+
+                                    var lines = '<option value="" disabled selected>Select Your Name</option>';
+                                    storedValue.map(val => {
+                                        lines += `<option value="${val.santa.id}">${val.santa.name.toUpperCase()}</option>`;
+                                    });
+
+                                    document.getElementById('santaSelection').innerHTML = lines;
+                                }
+
+                                // Initialize Materialize Dropdown
+                                document.addEventListener('DOMContentLoaded', function () {
+                                    var elems = document.querySelectorAll('select');
+                                    M.FormSelect.init(elems, {
+                                        dropdownOptions: {
+                                            constrainWidth: false // Allows the dropdown to expand outside the container
+                                        }
+                                    });
+                                });
+                            </script>
+                            <div class="row">
+                                <div class="col s12 m6 l6">
+                                    <a id="generateQR"
+                                        class="reveal_gender_btn waves-effect
+                                        waves-light btn
+                                        btn-block"><i class="material-icons
+                                            left">blur_on</i> Generate QR</a>
+                                </div>
+                                <div class="col s12 m6 l6">
+                                    <a id="generateEmail"
+                                        class="reveal_gender_btn waves-effect
+                                        waves-light btn
+                                        btn-block"><i class="material-icons
+                                            left">email</i> Reveal My
+                                        Participant via eMail</a>
+                                </div>
+                            </div>
+                        </li>
+                    </ul>
+
+
+                </div>
+
+                <div id="handovergift" class="col s12">
+                    handovergift
+                    <input type="text" id="target-input"/>
+                    <input type="button" id="openreader-btn"
+                        data-qrr-target="#target-input"
+                        data-qrr-audio-feedback="false"
+                        value="Scan QRCode"/>
+                </div>
+            </div>
+            <div class="row">
+                <div class="card z-depth-3"
+                    style="background: linear-gradient(135deg, #388e3c,
+                    #d32f2f); border-radius: 0 0 10px 10px; margin-top: 20px;">
+                    <div class="card-content white-text center-align">
+                        <p style="font-family: 'Poppins', sans-serif; font-size:
+                            1.2rem; margin: 0;">
+                            🎅 Made with ❤️ for the Holiday Season 🎄
+                        </p>
+                        <p style="font-family: 'Poppins', sans-serif; font-size:
+                            1rem; margin-top: 5px;">
+                            © 2025 myPOS Software Solutions (Pvt) Ltd
+                        </p>
+                        <p>
+                            <a href="https://www.mypos.lk"
+                                class="white-text" style="text-decoration:
+                                underline;">myPOS</a>
+                            |
+                            <a href="https://www.24x7retail.online"
+                                class="white-text" style="text-decoration:
+                                underline;">24x7Retail</a>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div hidden id="generateDist" class="fixed-action-btn">
+                <a class="btn-floating btn-large red">
+                    <i class="large material-icons">add</i>
+                </a>
+                <ul>
+                    <li><a class="btn-floating green"><i class="material-icons">edit</i></a></li>
+                    <li><a class="btn-floating blue"><i class="material-icons">delete</i></a></li>
+                </ul>
+            </div>
+
+        </div>
+    </body>
+
+</html>

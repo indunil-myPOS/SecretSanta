@@ -1,0 +1,458 @@
+[
+  {
+    "id": "A3K",
+    "company": "myPOS",
+    "department": "DIRECTORS",
+    "name": "Mr.Suranga",
+    "email": "suranga@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "B7D",
+    "company": "myPOS",
+    "department": "DIRECTORS",
+    "name": "Mr.Pubudu",
+    "email": "pubudu@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "R8P",
+    "company": "myPOS",
+    "department": "DIRECTORS",
+    "name": "Mrs.Mithila",
+    "email": "mithila@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "Z9Q",
+    "company": "24x7Retail",
+    "department": "DIRECTORS",
+    "name": "Mrs.Chamila",
+    "email": "chamila.lakmali.p@gmail.com",
+    "gender": "Female"
+  },
+  {
+    "id": "M3J",
+    "company": "myPOS",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Mr.Dinisuru Balasooriya",
+    "email": "dinisuru@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "S5T",
+    "company": "myPOS",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Mr.Indunil Girihagama",
+    "email": "indunil@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "K7N",
+    "company": "myPOS",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Miss.Heshani Nanayakkara",
+    "email": "heshani.mypos@gmail.com",
+    "gender": "Female"
+  },
+  {
+    "id": "V2O",
+    "company": "myPOS",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Mr.Mathusan Anantharajah",
+    "email": "mathusan@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "Q9D",
+    "company": "myPOS",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Mr.Isuru Sampath Arandara",
+    "email": "isuru@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "X1Z",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Duminda Fernando",
+    "email": "duminda@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "A8W",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Shamal Iman Kumara Illangakoon",
+    "email": "shamal@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "H2B",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Nipun Madushan Withanage",
+    "email": "nipun@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "T4G",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.R.H.P Charitha Madushan",
+    "email": "charitha@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "N9L",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Jeewan Thimira Wijewardana",
+    "email": "jeewan@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "P5C",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Hasitha Dilruk",
+    "email": "hasitha@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "K8E",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.G.C Pushpakumara Peiris",
+    "email": "pushpamypos@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "F7Y",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Youkesh Chandrakumar",
+    "email": "youkesh@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "T3P",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Harshana Eranga",
+    "email": "harshana@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "V2Z",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.E.A Kasun Kaushalya",
+    "email": "kasun@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "Y5D",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Sakuntha Chanthuka Samarajeewa",
+    "email": "sakuntha@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "J8V",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.L.M Prasad Chamika",
+    "email": "mypos.tec1@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "K9B",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.D.P Amila Sandaruwan Karunarathna",
+    "email": "mypos.tec3@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "E1N",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.U.M.Dinindu Hasith Jayawardhana",
+    "email": "mypos.tec4@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "F8U",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Madhura Priyadarshana",
+    "email": "mypos.tec5@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "M2P",
+    "company": "myPOS",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.M.K.Ishan Madhawa Aravinda",
+    "email": "mypos.tec7@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "O6S",
+    "company": "myPOS",
+    "department": "CUSTOMER SERVICE",
+    "name": "Mr.M.P Mohamed Zihan",
+    "email": "zihan@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "C7U",
+    "company": "myPOS",
+    "department": "CUSTOMER SERVICE",
+    "name": "Miss.H.M .Nisali Wansandi",
+    "email": "service.1@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "F1K",
+    "company": "myPOS",
+    "department": "CUSTOMER SERVICE",
+    "name": "Miss.Hiruni Rasithaki",
+    "email": "hirunirasithaki96@gmail.com",
+    "gender": "Female"
+  },
+  {
+    "id": "D4R",
+    "company": "myPOS",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Mr.Dilan Iroshana Rajasinghe",
+    "email": "dilan@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "Q2M",
+    "company": "myPOS",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Mr.H.R Thushan Nandana",
+    "email": "thushan@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "W5Y",
+    "company": "myPOS",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Mrs.Pethmi Ashirwadi",
+    "email": "projects@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "J9A",
+    "company": "myPOS",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Miss.P.A Sanduni Bhagya Kumari",
+    "email": "sanduni@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "K7D",
+    "company": "myPOS",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Miss.T.Chesni Randima Amarasooriya",
+    "email": "chesni@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "N3F",
+    "company": "myPOS",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Miss .W.H Rashmi Navodya",
+    "email": "rashmi@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "P8Q",
+    "company": "myPOS",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Miss.W.K Harshani Madushani",
+    "email": "pm.mypos@gmail.com",
+    "gender": "Female"
+  },
+  {
+    "id": "H1C",
+    "company": "myPOS",
+    "department": "ACCOUNTS DEPARTMENT",
+    "name": "Mrs.K.G Manori Sandeepani",
+    "email": "manori@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "S4N",
+    "company": "myPOS",
+    "department": "ACCOUNTS DEPARTMENT",
+    "name": "Mr.Ashen Fernando",
+    "email": "accounts@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "R2T",
+    "company": "myPOS",
+    "department": "ACCOUNTS DEPARTMENT",
+    "name": "Miss.G.K Imashi Anuradha",
+    "email": "finance@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "G6Z",
+    "company": "myPOS",
+    "department": "HR ADMIN",
+    "name": "Mr.Donald Peiris",
+    "email": "hr@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "B4T",
+    "company": "myPOS",
+    "department": "HR ADMIN",
+    "name": "Mrs.K.A.D Iroshani Lakmali",
+    "email": "info@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "O7C",
+    "company": "myPOS",
+    "department": "HR ADMIN",
+    "name": "Mr.J.M Tharindu Lakshan Jayasinghe",
+    "email": "jayasinht@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "O7T",
+    "company": "myPOS",
+    "department": "MARKETING",
+    "name": "Mr.A.A Manoj P.Amaratunga",
+    "email": "manoj@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "S9P",
+    "company": "myPOS",
+    "department": "MARKETING",
+    "name": "Mr.Kasun Umayanga Soysa",
+    "email": "Sales@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "D3M",
+    "company": "24x7Retail",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Mr.Chathura Hettiarachchi",
+    "email": "chathura@24x7retail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "H7A",
+    "company": "24x7Retail",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Mr.Sachith Thilina Ananda",
+    "email": "sachith.24x7retail@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "X4B",
+    "company": "24x7Retail",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Mrs.Dhanushka Lakmali Samarakoon",
+    "email": "lakmali@mypos.lk",
+    "gender": "Female"
+  },
+  {
+    "id": "C8Y",
+    "company": "24x7Retail",
+    "department": "PROJECT DEPARTMENT",
+    "name": "Miss.Sachithra Wickramasinghe",
+    "email": "pm@24x7retail.com",
+    "gender": "Female"
+  },
+  {
+    "id": "V6W",
+    "company": "24x7Retail",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Mr.Himesh Wannithilaka",
+    "email": "himesh@mypos.lk",
+    "gender": "Male"
+  },
+  {
+    "id": "A5G",
+    "company": "24x7Retail",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Mrs.Chathurangi Deshani",
+    "email": "deshani@24x7retail.com",
+    "gender": "Female"
+  },
+  {
+    "id": "R3F",
+    "company": "24x7Retail",
+    "department": "SOFTWARE DEVELOPERS",
+    "name": "Mr.Lahiru Ranasingha",
+    "email": "trainee1.24x7retail@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "N2W",
+    "company": "24x7Retail",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Nadun Induwara",
+    "email": "techsupport.01@24x7retail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "O8K",
+    "company": "24x7Retail",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.Vihanga Dulshan Kalansooriya",
+    "email": "techsupport.02@24x7retail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "F4U",
+    "company": "24x7Retail",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.W.H.A.J.Supun Maleesha Maduranga Jayawardana",
+    "email": "supun.24x7retail@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "B1Q",
+    "company": "24x7Retail",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.G.M Vajira Samarasingha",
+    "email": "vajira.24x7retail@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "D6R",
+    "company": "24x7Retail",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.W.T Nimesh De Alwis",
+    "email": "nimeshde.24x7retail@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "F2T",
+    "company": "24x7Retail",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Mr.H.Kavinda Udesh Perera",
+    "email": "Kavinda.24x7retail@gmail.com",
+    "gender": "Male"
+  },
+  {
+    "id": "H9U",
+    "company": "24x7Retail",
+    "department": "TECHNICAL SUPPORT",
+    "name": "Miss.T.Mithusha",
+    "email": "mithusha.24x7retail@gmail.com",
+    "gender": "Female"
+  }
+]
