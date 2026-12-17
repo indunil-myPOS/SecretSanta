@@ -4,9 +4,13 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>myPos - Secret Santa | 2024</title>
+        <title>Secret Santa | 2026</title>
 
         <!-- Material-UI Styles -->
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
         <link rel="stylesheet"
             href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap"
             />
@@ -30,24 +34,238 @@
         <script src="qrcode-reader-master/js/qrcode-reader.min.js"></script>
         <script>
         $(document).ready(function () {
+            var hrSessionToken = null;
+            var distributionGenerationInProgress = false;
+            var pendingGiftDeliveryCode = null;
+
             $('.tabs').tabs();
             $('.tooltipped').tooltip();
             $('select').formSelect();
             
             $.qrCodeReader.jsQRpath = "qrcode-reader-master/js/jsQR/jsQR.js";
             $.qrCodeReader.beepPath = "qrcode-reader-master/audio/beep.mp3";
+            $("#openreader-btn").prop("disabled", true);
+            $("#distribution-reader-btn").prop("disabled", true);
+            $("#generateDist").prop("disabled", true);
+
+            function resetHrSession() {
+                hrSessionToken = null;
+                pendingGiftDeliveryCode = null;
+                $("#openreader-btn, #distribution-reader-btn, #generateDist").prop("disabled", true);
+                $("#hr-login-btn").prop("disabled", false);
+                $("#hr-logout-btn").prop("hidden", true);
+                $("#gift-delivery-preview").prop("hidden", true);
+                $("#confirm-gift-delivery").prop("disabled", true);
+                $("#distribution-target-input").val("");
+            }
+
             $("#openreader-btn").qrCodeReader({
                 target: "#target-input",
                 audioFeedback: true,
-                multiple: true,
-                skipDuplicates: false,
-                callback: function(codes) {
-                    console.log(codes);
+                multiple: false,
+                callback: function(code) {
+                    if (!hrSessionToken) {
+                        $("#handover-status").text("Sign in with the HR access code before scanning.");
+                        return;
+                    }
+
+                    $("#openreader-btn").prop("disabled", true);
+                    $("#handover-status").text("Verifying QR code...");
+                    $.ajax({
+                        url: "/api/handover",
+                        type: "POST",
+                        contentType: "application/json",
+                        headers: { Authorization: "Bearer " + hrSessionToken },
+                        data: JSON.stringify({ code }),
+                        success: function(result) {
+                            $("#handover-status").text(result.alreadyGifted
+                                ? "This gift has already been recorded."
+                                : "Gift handover recorded successfully.");
+
+                            if (result.distribution === localStorage.getItem("version")) {
+                                var participantList = JSON.parse(localStorage.getItem("initialList") || "[]");
+                                var participantIndex = participantList.findIndex(function(participant) {
+                                    return String(participant.id) === String(result.participantId);
+                                });
+                                if (participantIndex !== -1) {
+                                    participantList[participantIndex].gifted = true;
+                                    localStorage.setItem("initialList", JSON.stringify(participantList));
+                                    $("#santas_list tbody tr").eq(participantIndex).find("td").last().html(
+                                        '<span class="participant-symbol gifted-yes" role="img" aria-label="Gifted" title="Gifted"><i class="material-icons" aria-hidden="true">redeem</i></span>'
+                                    );
+                                }
+                            }
+                        },
+                        error: function(xhr) {
+                            if (xhr.status === 401) {
+                                resetHrSession();
+                            }
+                            var message = xhr.responseJSON && xhr.responseJSON.error
+                                ? xhr.responseJSON.error
+                                : "Could not record this handover. Please try again.";
+                            $("#handover-status").text(message);
+                        },
+                        complete: function() {
+                            $("#target-input").val("");
+                            if (hrSessionToken) {
+                                $("#openreader-btn").prop("disabled", false);
+                            }
+                        }
+                    });
                 }
+            });
+
+            $("#hr-login-btn").on("click", function() {
+                var accessCode = $("#hr-access-code").val();
+                $("#handover-status").text("Signing in...");
+                $.ajax({
+                    url: "/api/hr/login",
+                    type: "POST",
+                    contentType: "application/json",
+                    data: JSON.stringify({ accessCode }),
+                    success: function(response) {
+                        hrSessionToken = response.token;
+                        $("#hr-access-code").val("");
+                        $("#openreader-btn").prop("disabled", false);
+                        $("#distribution-reader-btn").prop("disabled", false);
+                        $("#hr-login-btn").prop("disabled", true);
+                        $("#hr-logout-btn").prop("hidden", false);
+                        $("#generateDist").prop("disabled", false);
+                        $("#handover-status").text("HR signed in. Scanner is ready.");
+                    },
+                    error: function(xhr) {
+                        var message = xhr.responseJSON && xhr.responseJSON.error
+                            ? xhr.responseJSON.error
+                            : "Unable to sign in. Please try again.";
+                        $("#handover-status").text(message);
+                    }
+                });
+            });
+
+            $("#distribution-reader-btn").qrCodeReader({
+                target: "#distribution-target-input",
+                audioFeedback: true,
+                multiple: false,
+                callback: function(code) {
+                    if (!hrSessionToken) {
+                        $("#distribution-status").text("Sign in with the HR access code before scanning.");
+                        return;
+                    }
+
+                    pendingGiftDeliveryCode = code;
+                    $("#distribution-reader-btn").prop("disabled", true);
+                    $("#distribution-status").text("Looking up the participant for this gift...");
+                    $("#gift-delivery-preview").prop("hidden", true);
+                    $("#confirm-gift-delivery").prop("disabled", true);
+                    $.ajax({
+                        url: "/api/gift-distribution/preview",
+                        type: "POST",
+                        contentType: "application/json",
+                        headers: { Authorization: "Bearer " + hrSessionToken },
+                        data: JSON.stringify({ code }),
+                        success: function(result) {
+                            var participant = result.participant;
+                            var details = [participant.company, participant.department]
+                                .filter(Boolean)
+                                .join(" · ");
+                            $("#delivery-recipient-name").text(participant.name || "Name unavailable");
+                            $("#delivery-recipient-details").text(details);
+                            $("#gift-delivery-preview").prop("hidden", false);
+
+                            if (result.alreadyDelivered) {
+                                var deliveredAt = result.deliveredAt
+                                    ? " on " + new Date(result.deliveredAt).toLocaleString()
+                                    : "";
+                                $("#distribution-status").text("This gift was already delivered" + deliveredAt + ".");
+                                pendingGiftDeliveryCode = null;
+                            } else {
+                                $("#distribution-status").text("Confirm after handing this gift to the participant.");
+                                $("#confirm-gift-delivery").prop("disabled", false);
+                            }
+                        },
+                        error: function(xhr) {
+                            if (xhr.status === 401) {
+                                resetHrSession();
+                            } else {
+                                pendingGiftDeliveryCode = null;
+                                $("#distribution-target-input").val("");
+                            }
+                            var message = xhr.responseJSON && xhr.responseJSON.error
+                                ? xhr.responseJSON.error
+                                : "Could not look up this gift. Please try again.";
+                            $("#distribution-status").text(message);
+                        },
+                        complete: function() {
+                            if (hrSessionToken) {
+                                $("#distribution-reader-btn").prop("disabled", false);
+                            }
+                        }
+                    });
+                }
+            });
+
+            $("#confirm-gift-delivery").on("click", function() {
+                if (!hrSessionToken || !pendingGiftDeliveryCode) {
+                    return;
+                }
+
+                var button = $(this);
+                button.prop("disabled", true);
+                $("#distribution-reader-btn").prop("disabled", true);
+                $("#distribution-status").text("Recording gift delivery...");
+                $.ajax({
+                    url: "/api/gift-distribution/confirm",
+                    type: "POST",
+                    contentType: "application/json",
+                    headers: { Authorization: "Bearer " + hrSessionToken },
+                    data: JSON.stringify({ code: pendingGiftDeliveryCode }),
+                    success: function(result) {
+                        var participantList = JSON.parse(localStorage.getItem("initialList") || "[]");
+                        var participantIndex = participantList.findIndex(function(participant) {
+                            return String(participant.id) === String(result.participant.id);
+                        });
+                        if (result.distribution === localStorage.getItem("version") && participantIndex !== -1) {
+                            participantList[participantIndex].delivered = true;
+                            participantList[participantIndex].deliveredAt = result.deliveredAt;
+                            localStorage.setItem("initialList", JSON.stringify(participantList));
+                        }
+                        pendingGiftDeliveryCode = null;
+                        $("#distribution-target-input").val("");
+                        $("#distribution-status").text(result.alreadyDelivered
+                            ? "This gift had already been delivered."
+                            : "Gift delivered to " + (result.participant.name || "the participant") + ".");
+                    },
+                    error: function(xhr) {
+                        if (xhr.status === 401) {
+                            resetHrSession();
+                        }
+                        var message = xhr.responseJSON && xhr.responseJSON.error
+                            ? xhr.responseJSON.error
+                            : "Could not confirm gift delivery. Please try again.";
+                        $("#distribution-status").text(message);
+                        if (hrSessionToken && pendingGiftDeliveryCode) {
+                            button.prop("disabled", false);
+                        }
+                    },
+                    complete: function() {
+                        if (hrSessionToken) {
+                            $("#distribution-reader-btn").prop("disabled", false);
+                        }
+                    }
+                });
+            });
+
+            $("#hr-logout-btn").on("click", function() {
+                resetHrSession();
+                $("#handover-status").text("Signed out. HR access is required to scan gifts.");
             });
 
             //button listner
              $(document).on("click", "#generateDist", function () {
+                if (!hrSessionToken) {
+                    $("#generate-dist-status").text("Sign in on the Handover a gift tab before generating Secret Santa pairs.");
+                    return;
+                }
                 generateDist();
             });
 
@@ -102,43 +320,68 @@
             });            
             
             function generateDist(){
-                return;
-                var jsonData = {};
+                if (distributionGenerationInProgress || !hrSessionToken) {
+                    return;
+                }
 
-                //load json file
-                $.getJSON('santas.json', function (data) {
-                    jsonData = data;
-                }).then((jsonData) => {
-                    //console.log(jsonData);
-                    var key = generateRandomKey();
+                distributionGenerationInProgress = true;
+                $("#generateDist").prop("disabled", true);
+                $.getJSON('santas.json').done(function(jsonData) {
+                    if (!Array.isArray(jsonData) || jsonData.length < 2 ||
+                        jsonData.some(function(participant) {
+                            return !participant || participant.id === undefined || participant.id === null;
+                        }) ||
+                        new Set(jsonData.map(function(participant) {
+                            return String(participant.id);
+                        })).size !== jsonData.length) {
+                        $("#generate-dist-status").text("A game needs at least two participants with unique IDs.");
+                        finishDistributionGeneration();
+                        return;
+                    }
 
-                    var participants = shuffleJsonArray(jsonData);
-                    var santas = shuffleJsonArray(jsonData);
-                    var matches = [];
+                    try {
+                        $("#generate-dist-status").text("Creating secure Secret Santa pairs...");
+                        var key = generateRandomKey();
+                        var participants = shuffleJsonArray(jsonData);
+                        var santas;
 
-                    do {
-                        var p = getRandomItem(participants);
-                        var s = getRandomItemExcludingId(santas, p.id);
-                        var pair = {
-                            participant: encryptMessage(JSON.stringify(p), key),
-                            participant_gender: p.gender,
-                            santa: s,
-                        };
-                        matches.push(pair);
-                        //remoue used
-                        participants = removeItemById(participants, p.id);
-                        santas = removeItemById(santas, s.id);
-                    } while (participants.length !== 0 && santas.length !== 0);
+                        do {
+                            santas = shuffleJsonArray(participants);
+                        } while (participants.some(function(participant, index) {
+                            return String(participant.id) === String(santas[index].id);
+                        }));
 
-                    const jsonDataUpdated = jsonData.map(employee => ({
-                        ...employee,
-                        gifted: false
-                    }));
+                        var matches = participants.map(function(participant, index) {
+                            return {
+                                participant: encryptMessage(JSON.stringify(participant), key),
+                                participant_gender: participant.gender,
+                                santa: santas[index],
+                            };
+                        });
 
-                    saveDistribution(jsonDataUpdated, matches, key);
-                    //console.log(matches,key);
+                        var jsonDataUpdated = jsonData.map(employee => ({
+                            ...employee,
+                            gifted: false,
+                            giftedAt: null,
+                            delivered: false,
+                            deliveredAt: null
+                        }));
+
+                        saveDistribution(jsonDataUpdated, matches, key);
+                    } catch (error) {
+                        console.error("Could not generate Secret Santa pairs:", error);
+                        $("#generate-dist-status").text("Could not generate Secret Santa pairs securely. Please try again.");
+                        finishDistributionGeneration();
+                    }
+                }).fail(function() {
+                    $("#generate-dist-status").text("Could not load the participant list. No pairs were created.");
+                    finishDistributionGeneration();
                 });
+            }
 
+            function finishDistributionGeneration() {
+                distributionGenerationInProgress = false;
+                $("#generateDist").prop("disabled", !hrSessionToken);
             }
             
             function saveDistribution(initialList,encryptedList,key){
@@ -146,6 +389,7 @@
                     type: "POST",
                     url: "/api/saveJson",
                     contentType: "application/json",
+                    headers: { Authorization: "Bearer " + hrSessionToken },
                     data: JSON.stringify({
                         initialList, encryptedList, key
                     }),
@@ -155,6 +399,14 @@
                     },
                     error: function (xhr, status, error) {
                         console.error("Error:", error);
+                        if (xhr.status === 401) {
+                            resetHrSession();
+                            $("#handover-status").text("HR session expired. Sign in again before scanning.");
+                            $("#generate-dist-status").text("HR session expired. Sign in again before generating Secret Santa pairs.");
+                        } else {
+                            $("#generate-dist-status").text("Could not save the new Secret Santa pairs. Please try again.");
+                        }
+                        finishDistributionGeneration();
                     }
                 });
             }
@@ -213,15 +465,9 @@
                 return key;
             } */
             function generateRandomKey() {
-                const length = 16; // 128-bit key (16 characters)
-                const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-                let key = '';
-
-                for (let i = 0; i < length; i++) {
-                    const randomIndex = Math.floor(Math.random() * characters.length);
-                    key += characters.charAt(randomIndex);
-                }
-                return key;
+                const bytes = new Uint8Array(16);
+                window.crypto.getRandomValues(bytes);
+                return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
             }
 
             // Example usage
@@ -251,216 +497,753 @@
                         correctLevel: QRCode.CorrectLevel.L, // Set error correction to low for more capacity
                     });
 
-                    //$('#qrcode').append('<a id="download-btn" style="display: block; margin-top: 10px;" download = "'+value.santa.name+'.png">Download QR Code</a>');
-                    $('#qrcode').append(value.santa.name + ', please paste this on your gift and handover to HR!');
+                    var qrCanvas = document.querySelector('#qrcode canvas');
+                    var qrImage = document.querySelector('#qrcode img');
+                    var qrSource = qrCanvas || qrImage;
+                    var captionText = value.santa.name + ', please cut this text out and paste it on your gift before handing it to HR!';
+                    $('<p>').text(captionText).appendTo('#qrcode');
+
+                    if (qrSource) {
+                        var qrSize = qrCanvas ? qrCanvas.width : qrImage.naturalWidth;
+                        var cardPadding = 24;
+                        var cardWidth = Math.max(360, qrSize + cardPadding * 2);
+                        var textMaxWidth = cardWidth - cardPadding * 2;
+                        var downloadCanvas = document.createElement('canvas');
+                        var downloadContext = downloadCanvas.getContext('2d');
+                        var captionLines = [];
+                        var currentLine = '';
+                        downloadContext.font = '14px Arial, sans-serif';
+
+                        captionText.split(/\s+/).forEach(function(word) {
+                            var nextLine = currentLine ? currentLine + ' ' + word : word;
+                            if (currentLine && downloadContext.measureText(nextLine).width > textMaxWidth) {
+                                captionLines.push(currentLine);
+                                currentLine = word;
+                            } else {
+                                currentLine = nextLine;
+                            }
+                        });
+                        if (currentLine) {
+                            captionLines.push(currentLine);
+                        }
+
+                        var qrTop = cardPadding;
+                        var cutLineY = qrTop + qrSize + 14;
+                        var textTop = cutLineY + 28;
+                        var lineHeight = 20;
+                        downloadCanvas.width = cardWidth;
+                        downloadCanvas.height = textTop + captionLines.length * lineHeight + cardPadding;
+                        downloadContext.fillStyle = '#ffffff';
+                        downloadContext.fillRect(0, 0, downloadCanvas.width, downloadCanvas.height);
+                        downloadContext.drawImage(qrSource, (cardWidth - qrSize) / 2, qrTop, qrSize, qrSize);
+                        downloadContext.beginPath();
+                        downloadContext.setLineDash([6, 5]);
+                        downloadContext.strokeStyle = '#68776f';
+                        downloadContext.lineWidth = 1;
+                        downloadContext.moveTo(cardPadding, cutLineY);
+                        downloadContext.lineTo(cardWidth - cardPadding, cutLineY);
+                        downloadContext.stroke();
+                        downloadContext.setLineDash([]);
+                        downloadContext.fillStyle = '#183229';
+                        downloadContext.font = '14px Arial, sans-serif';
+                        downloadContext.textAlign = 'center';
+                        captionLines.forEach(function(line, index) {
+                            downloadContext.fillText(line, cardWidth / 2, textTop + index * lineHeight);
+                        });
+                    }
+
+                    var fileName = (value.santa.name || 'secret-santa')
+                        .trim()
+                        .replace(/[^\w-]+/g, '-')
+                        .replace(/^-+|-+$/g, '') || 'secret-santa';
+
+                    if (qrSource) {
+                        $('<a>', {
+                            class: 'qr-download-btn',
+                            href: downloadCanvas.toDataURL('image/png'),
+                            download: fileName + '-qr.png'
+                        }).append(
+                            $('<i>', {
+                                class: 'material-icons',
+                                'aria-hidden': 'true'
+                            }).text('file_download'),
+                            document.createTextNode(' Download QR code')
+                        ).appendTo('#qrcode');
+                    }
+
                 }
             });
         }
+
+            function getSecureRandomInt(maxExclusive) {
+                var range = 0x100000000;
+                var limit = range - (range % maxExclusive);
+                var values = new Uint32Array(1);
+                do {
+                    window.crypto.getRandomValues(values);
+                } while (values[0] >= limit);
+                return values[0] % maxExclusive;
+            }
+
             function shuffleJsonArray(jsonArray) {
                 // Clone the array to avoid modifying the original array
                 const shuffledArray = [...jsonArray];
                 // Fisher-Yates (Knuth) Shuffle Algorithm
                 for (let i = shuffledArray.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
+                    const j = getSecureRandomInt(i + 1);
                     [shuffledArray[i], shuffledArray[j]] = [shuffledArray[j], shuffledArray[i]];
                 }
                 return shuffledArray;
             }
-
-            function getRandomItem(jsonArray) {
-                    const randomIndex = Math.floor(Math.random() * jsonArray.length);
-                    return jsonArray[randomIndex];
-            }
-
-            function getRandomItemExcludingId(jsonArray, excludedId) {
-                    // Filter out items with the specified id
-                    const filteredArray = jsonArray.filter(item => item.id !== excludedId);
-
-                    // If there are items remaining after filtering, proceed to select a random item
-                    if (filteredArray.length > 0) {
-                        const randomIndex = Math.floor(Math.random() * filteredArray.length);
-                        return filteredArray[randomIndex];
-                    }
-
-                    // If all items have the excluded id, return null or handle it as needed
-                    return null;
-            }
-
-            function removeItemById(jsonArray, idToRemove) {
-                    const indexToRemove = jsonArray.findIndex(item => item.id === idToRemove);
-                    if (indexToRemove !== -1) {
-                        jsonArray.splice(indexToRemove, 1);
-                    }
-                    return jsonArray;
-            }
         </script>
         <style>
-        .tabs .tab a{
-            font-weight: bold;
+        :root {
+            --ink: #183229;
+            --muted: #68776f;
+            --cream: #f8f6ef;
+            --green: #17613f;
+            --green-soft: #edf5ef;
+            --red: #b8323b;
+            --gold: #e3c36f;
+            --line: #e4e9e3;
         }
 
-        /* Style the select container */
-        .dropdown-content li>span{
-            color: #3A8D3C !important;
-        }
-        .select-wrapper input.select-dropdown:focus{
-            border-bottom: 1px solid #1976D2;
-        }
-        .select-wrapper input.select-dropdown{
-            text-align: center;
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            color: var(--ink);
+            background-color: var(--cream);
+            background-image:
+                linear-gradient(rgba(8, 28, 40, .12), rgba(8, 28, 40, .20)),
+                url("assets/christmas-night.svg");
+            background-position: center, center;
+            background-size: cover, cover;
+            background-repeat: no-repeat;
+            background-attachment: fixed, fixed;
+            font-family: "Poppins", "Roboto", sans-serif;
         }
 
-        .reveal_gender_btn{
-            background-color: #3A8D3C;
+        body::before,
+        body::after {
+            position: fixed;
+            z-index: 0;
+            color: rgba(23, 97, 63, .11);
+            pointer-events: none;
+            content: "❄";
         }
 
-        .btn-block {
-            display: block;
+        body::before { top: 16%; left: 3%; font-size: 34px; }
+        body::after { right: 4%; bottom: 14%; color: rgba(184, 50, 59, .10); font-size: 44px; }
+
+        .snowfall {
+            position: fixed;
+            z-index: 2;
+            inset: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .snowfall span {
+            position: absolute;
+            top: -8vh;
+            color: rgba(255, 255, 255, .76);
+            font-size: 16px;
+            text-shadow: 0 1px 5px rgba(23, 79, 58, .22);
+            animation: snowfall 18s linear infinite;
+        }
+
+        .snowfall span:nth-child(1) { left: 7%; animation-delay: -12s; animation-duration: 19s; }
+        .snowfall span:nth-child(2) { left: 19%; font-size: 11px; animation-delay: -4s; animation-duration: 16s; }
+        .snowfall span:nth-child(3) { left: 34%; font-size: 13px; animation-delay: -15s; animation-duration: 22s; }
+        .snowfall span:nth-child(4) { left: 51%; animation-delay: -8s; animation-duration: 17s; }
+        .snowfall span:nth-child(5) { left: 67%; font-size: 12px; animation-delay: -2s; animation-duration: 20s; }
+        .snowfall span:nth-child(6) { left: 82%; animation-delay: -11s; animation-duration: 18s; }
+        .snowfall span:nth-child(7) { left: 94%; font-size: 13px; animation-delay: -6s; animation-duration: 23s; }
+
+        @keyframes snowfall {
+            0% { transform: translate3d(0, -8vh, 0) rotate(0deg); }
+            50% { transform: translate3d(22px, 50vh, 0) rotate(180deg); }
+            100% { transform: translate3d(-12px, 108vh, 0) rotate(360deg); }
+        }
+
+        #app.container {
+            position: relative;
+            z-index: 1;
+            width: calc(100% - 32px);
+            max-width: 1180px;
+            padding: 24px 0 40px;
+        }
+
+        .hero-card,
+        .footer-card,
+        #becomeasanta > .collection,
+        #participants .table-container {
+            border: 1px solid rgba(23, 79, 58, .09);
+            box-shadow: 0 18px 50px rgba(29, 54, 42, .10);
+        }
+
+        .hero-card.card {
+            position: relative;
+            overflow: hidden;
+            margin: 0 0 28px;
+            border-radius: 24px;
+            border: 1px solid rgba(227, 195, 111, .42);
+            background:
+                radial-gradient(ellipse at 50% 120%, rgba(227, 195, 111, .2), transparent 46%),
+                linear-gradient(135deg, #123f30 0%, #17613f 58%, #8f2731 145%) !important;
+        }
+
+        .hero-card.card::before {
+            position: absolute;
+            z-index: 1;
+            top: 0;
+            right: 0;
+            left: 0;
+            height: 14px;
+            background:
+                radial-gradient(circle, #f5d477 0 3px, transparent 4px) 0 0 / 42px 12px repeat-x,
+                linear-gradient(rgba(255, 255, 255, .32), rgba(255, 255, 255, .32)) 0 5px / 100% 1px no-repeat;
+            content: "";
+            opacity: .8;
+            pointer-events: none;
+            animation: lights-twinkle 2.8s ease-in-out infinite alternate;
+        }
+
+        @keyframes lights-twinkle {
+            from { opacity: .58; }
+            to { opacity: 1; }
+        }
+
+        .hero-card .card-content {
+            position: relative;
+            min-height: 210px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 42px 24px;
+        }
+
+        .hero-card .card-content::before,
+        .hero-card .card-content::after {
+            position: absolute;
+            width: 160px;
+            height: 160px;
+            border: 1px solid rgba(255, 255, 255, .10);
+            border-radius: 50%;
+            content: "";
+        }
+
+        .hero-card .card-content::before { left: -75px; bottom: -95px; }
+        .hero-card .card-content::after { right: -55px; top: -100px; }
+
+        .hero-card .card-title {
+            margin: 0 0 8px;
+            color: #e9d79e;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: .22em;
+            text-transform: uppercase;
+        }
+
+        .festive-kicker {
+            margin-bottom: 12px;
+            color: #f3dfa5;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+        }
+
+        .main-title {
+            margin: 0 !important;
+            color: #fff;
+            font-family: "Poppins", sans-serif;
+            font-size: clamp(38px, 6vw, 64px);
+            font-weight: 700;
+            line-height: 1.05;
+            letter-spacing: -.04em;
+            text-shadow: none;
+        }
+
+        .subtitle {
+            margin: 14px 0 0 !important;
+            color: rgba(255, 255, 255, .78);
+            font-size: 14px;
+            font-style: normal !important;
+        }
+
+        .hero-prompt {
+            margin: 18px 0 0;
+            color: rgba(255, 255, 255, .9);
+            font-size: 13px;
+            letter-spacing: .02em;
+        }
+
+        .tabs {
+            height: 58px;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: rgba(255, 255, 255, .96);
+            box-shadow: 0 8px 28px rgba(29, 54, 42, .06);
+        }
+
+        .tabs .tab { height: 58px; line-height: 58px; }
+        .tabs .tab a {
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: none;
+        }
+        .tabs .tab a.active,
+        .tabs .tab a:hover { color: var(--green); }
+        .tabs .indicator { height: 3px; background: var(--red); }
+
+        #participants,
+        #becomeasanta,
+        #gift-distribution { margin-top: 18px; }
+
+        #handovergift { margin-top: 18px; }
+
+        .distribution-panel {
+            padding: 28px;
+            border: 1px solid var(--line);
+            border-top: 4px solid var(--green);
+            border-radius: 18px;
+            background: #fff;
+            box-shadow: 0 18px 50px rgba(29, 54, 42, .10);
+        }
+
+        .distribution-panel h2 {
+            margin: 0;
+            color: var(--ink);
+            font-size: 22px;
+            font-weight: 700;
+        }
+
+        .distribution-panel p {
+            color: var(--muted);
+        }
+
+        .distribution-current {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 18px;
+            padding: 7px 12px;
+            border-radius: 20px;
+            color: var(--green);
+            background: var(--green-soft);
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        #distribution-status,
+        #generate-dist-status {
+            min-height: 24px;
+            margin: 14px 0 0;
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .delivery-preview {
+            margin-top: 20px;
+            padding: 18px;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: var(--green-soft);
+        }
+
+        .delivery-preview h3 {
+            margin: 0;
+            color: var(--ink);
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .delivery-preview p {
+            margin: 6px 0 16px;
+        }
+
+        .handover-panel {
+            padding: 28px;
+            border: 1px solid var(--line);
+            border-top: 4px solid var(--red);
+            border-radius: 18px;
+            background: #fff;
+            box-shadow: 0 18px 50px rgba(29, 54, 42, .10);
+        }
+
+        .handover-panel h2 {
+            margin: 0;
+            color: var(--ink);
+            font-size: 22px;
+            font-weight: 700;
+        }
+
+        .handover-panel p {
+            margin: 8px 0 18px;
+            color: var(--muted);
+        }
+
+        .handover-auth {
+            display: flex;
+            align-items: end;
+            gap: 12px;
+            margin: 18px 0;
+        }
+
+        .handover-auth .reveal_gender_btn { flex: 0 0 auto; }
+
+        .handover-auth label {
+            flex: 0 0 auto;
+            color: var(--ink);
+            font-weight: 600;
+        }
+
+        #hr-access-code {
+            flex: 1;
+            height: 48px;
+            margin: 0;
+            padding: 0 12px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            box-sizing: border-box;
+        }
+
+        #hr-access-code:focus {
+            border-bottom: 1px solid var(--green);
+            box-shadow: 0 1px 0 0 var(--green);
+        }
+
+        #handover-status {
+            min-height: 24px;
+            margin: 12px 0;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        #hr-logout-btn[hidden] { display: none; }
+
+        .handover-controls {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        #target-input {
+            flex: 1;
+            height: 48px;
+            margin: 0;
+            padding: 0 12px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            box-sizing: border-box;
+        }
+
+        #target-input:focus {
+            border-bottom: 1px solid var(--green);
+            box-shadow: 0 1px 0 0 var(--green);
+        }
+
+        #openreader-btn:disabled {
+            background: #84958b !important;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        #participants .table-container {
+            overflow: hidden;
+            margin: 0;
+            border-radius: 18px;
+            background: #fff;
+        }
+
+        table.christmas-table {
             width: 100%;
+            border: 0;
+            border-collapse: separate;
+            border-spacing: 0;
         }
-            table {
-        border-collapse: collapse;
-        width: 100%;
+
+        .christmas-table th,
+        .christmas-table td {
+            padding: 15px 18px;
+            border: 0;
+            border-bottom: 1px solid var(--line);
+            text-align: left;
         }
+
+        .christmas-table th {
+            background: #17613f;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+        }
+
+        .christmas-table tbody tr:nth-child(odd),
+        .christmas-table tbody tr:nth-child(even) { background: #fff; }
+        .christmas-table tbody tr:hover { background: var(--green-soft) !important; cursor: default; }
+        .christmas-table tbody td:last-child { color: var(--green); font-weight: 700; }
+
+        .participant-symbol {
+            display: inline-grid;
+            width: 34px;
+            height: 34px;
+            place-items: center;
+            border-radius: 50%;
+            vertical-align: middle;
+        }
+
+        .participant-symbol .material-icons { font-size: 20px; line-height: 1; }
+        .gender-male { color: #356e8a; background: #e9f2f5; }
+        .gender-female { color: #a64668; background: #f8edf1; }
+        .gender-other { color: var(--muted); background: #f0f2ef; }
+        .gifted-yes { color: var(--green); background: var(--green-soft); }
+        .gifted-no { color: #87671d; background: #fbf4df; }
+
+        #becomeasanta > .collection {
+            margin: 0;
+            overflow: hidden;
+            border: 0;
+            border-radius: 18px;
+            background: #fff;
+        }
+
+        .collection.with-header .collection-header {
+            padding: 26px 24px 18px;
+            border: 0;
+            background: #fff;
+        }
+
+        .collection-header h5 {
+            margin: 0;
+            color: var(--ink);
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -.02em;
+        }
+
+        .collection.with-header .collection-header {
+            border-top: 4px solid var(--red);
+            background:
+                linear-gradient(90deg, rgba(23, 97, 63, .06), transparent 70%),
+                #fff;
+        }
+
+        .collection-header h5::before {
+            margin-right: 9px;
+            color: var(--red);
+            content: "✦";
+        }
+
+        .collection.with-header .collection-item {
+            border: 0;
+            background: #fff;
+        }
+
+        #becomeasanta .collection-item { padding: 8px 28px 28px !important; }
+
         #qrcode {
-            background-color: white;
-            padding-top: 20px;
-        }
-        #qrcode P {
-            margin: 0px;
-        }
-        th, td {
-        text-align: center;
-        padding: 15px;
-        }
-        th {
-        background-color: #3A8D3C;
-        color: white;
-        font-weight: bold;
+            min-height: 0;
+            margin: 0 auto 18px;
+            padding: 10px 12px 0;
+            border-radius: 14px;
+            background: transparent;
+            color: var(--muted);
+            font-size: 14px;
         }
 
-        tr:nth-child(even) {
-        background-color: #f1f1f1;
+        #qrcode:empty { display: none; }
+        #qrcode img,
+        #qrcode canvas { margin: 0 auto 8px; border-radius: 10px; }
+        #qrcode p {
+            max-width: 360px;
+            margin: 4px auto 0;
+            padding: 10px 0 0;
+            border-top: 1px dashed var(--muted);
         }
 
-        tr:hover {
-        background-color: #c1e1ff;
+        .qr-download-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin: 4px auto 10px;
+            padding: 8px 14px;
+            border: 1px solid rgba(23, 97, 63, .18);
+            border-radius: 8px;
+            color: var(--green);
+            background: var(--green-soft);
+            font-size: 13px;
+            font-weight: 600;
         }
 
-        .center-align {
-        text-align: center;
-        color: #0288d1;
-        }
+        .qr-download-btn:hover,
+        .qr-download-btn:focus { color: #fff; background: var(--green); }
+        .qr-download-btn .material-icons { font-size: 18px; }
 
-        .striped tr:nth-child(odd) {
-        background-color: #e3f2fd;
-        }
-        .card {
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3), 0 0 15px rgba(255, 255, 255, 0.5); /* Festive glow */
-        }
-        .card-content {
-            padding: 30px; /* More spacious look */
-        }
-            /* Christmas Table Header */
-        .christmas-table thead tr {
-            font-weight: bold;
-            border-radius: 10px 10px 0 0;
-        }
+        .input-field { margin: 0 0 18px; }
 
-        /* Christmas Row Hover Effect */
-        .christmas-table tbody tr:hover {
-            background-color: #ffebee; /* Light red for hover */
-            cursor: pointer;
-        }
-
-        /* Table Borders */
-        .christmas-table {
-            border: 2px solid #d32f2f;
+        #santaSelection {
+            height: 52px;
+            padding: 0 14px;
+            border: 1px solid var(--line);
             border-radius: 10px;
+            background: #fff;
+            color: var(--ink);
+            font-family: "Poppins", sans-serif;
         }
 
-        .christmas-table th, .christmas-table td {
-            text-align: center;
-            padding: 15px;
+        #santaSelection:focus { border-color: var(--green); outline: none; }
+
+        .reveal_gender_btn {
+            height: 52px;
+            border-radius: 10px;
+            background: var(--green) !important;
+            box-shadow: 0 8px 18px rgba(23, 79, 58, .18);
+            font-weight: 700;
+            line-height: 52px;
+            text-transform: none;
+            transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
         }
 
-        /* Alternating Rows */
-        .christmas-table tbody tr:nth-child(odd) {
-            background-color: #e8f5e9; /* Light green */
+        #generateEmail.reveal_gender_btn {
+            background: var(--red) !important;
+            box-shadow: 0 8px 18px rgba(185, 53, 53, .16);
         }
 
-        .christmas-table tbody tr:nth-child(even) {
-            background-color: #f9fbe7; /* Light yellow */
+        .reveal_gender_btn:hover {
+            filter: brightness(1.05);
+            box-shadow: 0 10px 24px rgba(23, 79, 58, .22);
+            transform: translateY(-2px);
+        }
+        .reveal_gender_btn:active { transform: translateY(0); }
+        .btn-block { display: block; width: 100%; }
+
+        .footer-card.card {
+            margin: 28px 0 0;
+            border: 0;
+            border-radius: 18px;
+            background: linear-gradient(110deg, #fff 0%, #f5f8f3 100%) !important;
+            border-top: 3px solid var(--green);
         }
 
-        /* Gifted Column Icons */
-        .christmas-table tbody td:last-child {
-            font-weight: bold;
-            color: #d32f2f; /* Red for "Yes" */
+        .footer-card .card-content {
+            padding: 22px 24px;
+            color: var(--muted);
         }
-        .mat-header-row::ng-deep {
-            background-color: black;
+
+        .footer-card p { margin: 4px 0; }
+        .footer-card p:first-child {
+            color: var(--green);
+            font-size: 14px;
+            font-weight: 600;
         }
-    </style>
+        .footer-card a { color: var(--green); text-decoration: none; }
+        .footer-card a:hover { color: var(--red); }
+
+        .dropdown-content li>span { color: var(--green) !important; }
+
+        @media (prefers-reduced-motion: reduce) {
+            .snowfall span,
+            .hero-card.card::before,
+            .reveal_gender_btn {
+                animation: none !important;
+                transition: none !important;
+            }
+        }
+
+        @media only screen and (max-width: 600px) {
+            body {
+                background-position: center, center top;
+                background-size: cover, auto 100vh;
+                background-attachment: scroll, scroll;
+            }
+            #app.container { width: calc(100% - 20px); padding-top: 10px; }
+            .hero-card.card { margin-bottom: 16px; border-radius: 18px; }
+            .hero-card .card-content { min-height: 205px; padding: 36px 18px; }
+            .main-title { font-size: 38px; }
+            .subtitle { font-size: 12px; }
+            .hero-prompt { max-width: 290px; font-size: 12px; line-height: 1.6; }
+            .tabs { border-radius: 12px; }
+            .tabs .tab a { font-size: 12px; }
+            #participants .table-container { overflow-x: auto; }
+            .christmas-table th,
+            .christmas-table td { min-width: 120px; padding: 13px 14px; }
+            #becomeasanta .collection-item { padding: 8px 16px 20px !important; }
+            #generateEmail.reveal_gender_btn { margin-top: 10px; }
+            .handover-panel,
+            .distribution-panel { padding: 20px 16px; }
+            .handover-controls,
+            .handover-auth { align-items: stretch; flex-direction: column; gap: 12px; }
+            .handover-auth label { margin-bottom: -8px; }
+        }
+        </style>
     </head>
 
-    <body style="background-color: #dbdbdb;">
+    <body>
+        <div class="snowfall" aria-hidden="true">
+            <span>❄</span><span>❄</span><span>❄</span><span>❄</span>
+            <span>❄</span><span>❄</span><span>❄</span>
+        </div>
         <div id="app" class="container">
 
             <div class="row">
-                <div class="card z-depth-3"
-                    style="background:
-                    linear-gradient(135deg, #d32f2f, #388e3c); border-radius:
-                    10px 10px 0 0;">
+                <div class="card z-depth-3 hero-card">
                     <div class="card-content white-text center-align">
-                        <h5 class="card-title" style="font-family: 'Poppins',
-                            sans-serif;">🎄 WELCOME TO 🎁</h5>
-                        <h3 class="main-title" style="margin-top: -10px;
-                            font-family: 'Poppins', sans-serif; text-shadow: 2px
-                            2px 4px rgba(0, 0, 0, 0.5);">
-                            Secret Santa Game 2025
-                        </h3>
-                        <p class="subtitle" style="font-style: italic;
-                            margin-top: 10px; font-family: 'Poppins',
-                            sans-serif;">
-                            by <strong>myPOS Software Solutions (Pvt) Ltd</strong>
+                        <span class="festive-kicker">A little holiday magic</span>
+                        <h5 class="card-title">Welcome to</h5>
+                        <h1 class="main-title">
+                            Secret Santa Game 2026
+                        </h1>
+                        <p class="subtitle">
+                        by <strong>myPOS Software Solutions (Pvt) Ltd</strong>
                         </p>
+                        <p class="hero-prompt">Pick your name, reveal your match, and keep the magic secret.</p>
                     </div>
-                </div>
-            </div>
-
-            <div hidden class="row" style="margin-top:-20px;">
-                <div class="col s6 m6 l6">
-                    <blockquote class="blue-text text-darken-2">
-                        <span>by myPOS Software Solutions (Pvt) Ltd</span>
-                    </blockquote>
-                </div>
-                <div class="col s6 m6 l6">
-                    <blockquote class="blue-text text-darken-2">
-                        <span class="new badge red" data-badge-caption=" |
-                            Distribution"><b id="distribution"></b></span>
-                        <a id="generateDist" style="position: fixed;bottom:
-                            5%;right: 5%;" class="btn-floating btn-large
-                            waves-effect waves-light red"><i
-                                class="material-icons">add</i></a>
-                    </blockquote>
                 </div>
             </div>
 
             <div class="row">
                 <div class="col s12">
                     <ul class="tabs tabs-fixed-width" swipeable>
-                        <li class="tab col s3"><a class="active"
+                        <li class="tab"><a class="active"
                                 href="#participants">Participants</a></li>
-                        <li class="tab col s3"><a href="#becomeasanta">Become
+                        <li class="tab"><a href="#becomeasanta">Become
                                 a santa</a></li>
-                        <!-- <li class="tab col s3"><a href="#handovergift">Handover
-                                Gift</a></li> -->
+                        <li class="tab"><a href="#gift-distribution">Gift
+                                distribution</a></li>
+                        <li class="tab"><a href="#handovergift">Handover a
+                                gift</a></li>
                     </ul>
                 </div>
                 <div id="participants" class="col s12">
                     <div class="row">
                         <div class="col s12 m12 l12">
+                            <section class="distribution-panel">
+                                <div class="distribution-current">
+                                    <span>Current Secret Santa game</span>
+                                    <strong id="distribution">Loading...</strong>
+                                </div>
+                                <h2>Secret Santa pairs</h2>
+                                <p>Generate a new set of Secret Santa pairs. Each participant is assigned someone else.</p>
+                                <p>HR access is required. Sign in from the Handover a gift tab first.</p>
+                                <button type="button" id="generateDist"
+                                    class="reveal_gender_btn waves-effect waves-light btn">
+                                    <i class="material-icons left"
+                                        aria-hidden="true">shuffle</i>
+                                    Generate Secret Santa pairs
+                                </button>
+                                <p id="generate-dist-status" role="status" aria-live="polite">
+                                    Sign in as HR before generating Secret Santa pairs.
+                                </p>
+                            </section>
 
                             <script>
                                     $(document).ready(function () {
@@ -477,14 +1260,22 @@
                                             // Prepare and append table rows dynamically
                                             var santa_lines = "";
                                             storedValue.forEach((val) => {
+                                                var gender = String(val.gender || '').toLowerCase();
+                                                var genderIcon = gender === 'male' ? 'male' : gender === 'female' ? 'female' : 'person';
+                                                var genderClass = gender === 'male' || gender === 'female' ? 'gender-' + gender : 'gender-other';
+                                                var genderLabel = gender === 'male' ? 'Male' : gender === 'female' ? 'Female' : 'Gender not specified';
+                                                var gifted = Boolean(val.gifted);
+                                                var giftedIcon = gifted ? 'redeem' : 'schedule';
+                                                var giftedClass = gifted ? 'gifted-yes' : 'gifted-no';
+                                                var giftedLabel = gifted ? 'Gifted' : 'Not yet gifted';
                                                 santa_lines += "<tr>"
                                                     //+ "<td>" + (val.id || 'N/A') + "</td>"
                                                     + "<td>" + (val.company || 'N/A') + "</td>"
                                                     + "<td>" + (val.department || 'N/A') + "</td>"
                                                     + "<td style='text-align:left;'>" + (val.name || 'N/A') + "</td>"
                                                     + "<td>" + (val.email || 'N/A') + "</td>"
-                                                    + "<td>" + (val.gender || 'N/A') + "</td>"
-                                                    + "<td>" + (val.gifted ? 'Yes' : 'No') + "</td>"
+                                                    + '<td><span class="participant-symbol ' + genderClass + '" role="img" aria-label="' + genderLabel + '" title="' + genderLabel + '"><i class="material-icons" aria-hidden="true">' + genderIcon + '</i></span></td>'
+                                                    + '<td><span class="participant-symbol ' + giftedClass + '" role="img" aria-label="' + giftedLabel + '" title="' + giftedLabel + '"><i class="material-icons" aria-hidden="true">' + giftedIcon + '</i></span></td>'
                                                     + "</tr>";
                                             });
 
@@ -584,48 +1375,92 @@
                 </div>
 
                 <div id="handovergift" class="col s12">
-                    handovergift
-                    <input type="text" id="target-input"/>
-                    <input type="button" id="openreader-btn"
-                        data-qrr-target="#target-input"
-                        data-qrr-audio-feedback="false"
-                        value="Scan QRCode"/>
+                    <section class="handover-panel">
+                        <h2>Handover a gift</h2>
+                        <p>HR scans a gift label to record receipt.</p>
+                        <div class="handover-auth">
+                            <label for="hr-access-code">HR access code</label>
+                            <input type="password" id="hr-access-code"
+                                autocomplete="current-password"
+                                aria-label="HR access code"/>
+                            <button type="button" id="hr-login-btn"
+                                class="reveal_gender_btn waves-effect waves-light btn">
+                                Sign in
+                            </button>
+                            <button type="button" id="hr-logout-btn"
+                                class="btn-flat" hidden>
+                                Sign out
+                            </button>
+                        </div>
+                        <p id="handover-status" role="status" aria-live="polite">
+                            Sign in with the HR access code before scanning.
+                        </p>
+                        <div class="handover-controls">
+                            <input type="text" id="target-input"
+                                aria-label="Scanned QR code" readonly/>
+                            <button type="button" id="openreader-btn"
+                                class="reveal_gender_btn waves-effect waves-light btn"
+                                data-qrr-target="#target-input"
+                                data-qrr-audio-feedback="false">
+                                <i class="material-icons left"
+                                    aria-hidden="true">qr_code_scanner</i>
+                                Scan QR code
+                            </button>
+                        </div>
+                    </section>
+                </div>
+
+                <div id="gift-distribution" class="col s12">
+                    <section class="distribution-panel">
+                        <h2>Gift distribution</h2>
+                        <p>Scan the QR label on a gift received by HR to identify its assigned participant. Hand the gift to them, then confirm delivery.</p>
+                        <div class="handover-controls">
+                            <input type="text" id="distribution-target-input"
+                                aria-label="Gift QR code for delivery" readonly/>
+                            <button type="button" id="distribution-reader-btn"
+                                class="reveal_gender_btn waves-effect waves-light btn"
+                                data-qrr-target="#distribution-target-input"
+                                data-qrr-audio-feedback="false">
+                                <i class="material-icons left"
+                                    aria-hidden="true">qr_code_scanner</i>
+                                Scan gift for delivery
+                            </button>
+                        </div>
+                        <div id="gift-delivery-preview" class="delivery-preview" hidden>
+                            <h3 id="delivery-recipient-name"></h3>
+                            <p id="delivery-recipient-details"></p>
+                            <button type="button" id="confirm-gift-delivery"
+                                class="reveal_gender_btn waves-effect waves-light btn"
+                                disabled>
+                                <i class="material-icons left"
+                                    aria-hidden="true">redeem</i>
+                                Confirm gift delivered
+                            </button>
+                        </div>
+                        <p id="distribution-status" role="status" aria-live="polite">
+                            Sign in with the HR access code from the Handover a gift tab before scanning.
+                        </p>
+                    </section>
                 </div>
             </div>
             <div class="row">
-                <div class="card z-depth-3"
-                    style="background: linear-gradient(135deg, #388e3c,
-                    #d32f2f); border-radius: 0 0 10px 10px; margin-top: 20px;">
-                    <div class="card-content white-text center-align">
-                        <p style="font-family: 'Poppins', sans-serif; font-size:
-                            1.2rem; margin: 0;">
-                            🎅 Made with ❤️ for the Holiday Season 🎄
+                <div class="card z-depth-3 footer-card">
+                    <div class="card-content center-align">
+                        <p>
+                            Made with care for the holiday season
                         </p>
-                        <p style="font-family: 'Poppins', sans-serif; font-size:
-                            1rem; margin-top: 5px;">
-                            © 2025 myPOS Software Solutions (Pvt) Ltd
+                        <p>
+                            © 2026 myPOS Software Solutions (Pvt) Ltd
                         </p>
                         <p>
                             <a href="https://www.mypos.lk"
-                                class="white-text" style="text-decoration:
-                                underline;">myPOS</a>
+                                class="footer-link">myPOS</a>
                             |
                             <a href="https://www.24x7retail.online"
-                                class="white-text" style="text-decoration:
-                                underline;">24x7Retail</a>
+                                class="footer-link">24x7Retail</a>
                         </p>
                     </div>
                 </div>
-            </div>
-
-            <div hidden id="generateDist" class="fixed-action-btn">
-                <a class="btn-floating btn-large red">
-                    <i class="large material-icons">add</i>
-                </a>
-                <ul>
-                    <li><a class="btn-floating green"><i class="material-icons">edit</i></a></li>
-                    <li><a class="btn-floating blue"><i class="material-icons">delete</i></a></li>
-                </ul>
             </div>
 
         </div>

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1200" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#081c28"/>
+      <stop offset="0.52" stop-color="#123c3b"/>
+      <stop offset="1" stop-color="#245147"/>
+    </linearGradient>
+    <radialGradient id="aurora">
+      <stop offset="0" stop-color="#88cba0" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#88cba0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moon">
+      <stop offset="0" stop-color="#fff6d8"/>
+      <stop offset=".72" stop-color="#f0d998"/>
+      <stop offset="1" stop-color="#dfbb73" stop-opacity=".15"/>
+    </radialGradient>
+    <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#e4eee6"/>
+      <stop offset="1" stop-color="#a8c9bc"/>
+    </linearGradient>
+    <filter id="soft-glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0h1920v1200H0z"/>
+  <ellipse cx="1450" cy="275" rx="720" ry="310" fill="url(#aurora)" filter="url(#soft-glow)"/>
+  <path d="M-120 375C220 150 430 470 770 300s520-105 730 25 330-54 560-205v430c-330 145-535-17-800 57S770 770 485 565 90 690-120 765Z" fill="#70b987" opacity=".12"/>
+
+  <g fill="#f8efd4">
+    <circle cx="150" cy="135" r="2"/><circle cx="273" cy="255" r="2.5"/><circle cx="420" cy="115" r="1.8"/>
+    <circle cx="590" cy="208" r="2"/><circle cx="742" cy="94" r="2.5"/><circle cx="890" cy="185" r="1.8"/>
+    <circle cx="1065" cy="105" r="2"/><circle cx="1195" cy="220" r="2.5"/><circle cx="1340" cy="92" r="1.8"/>
+    <circle cx="1605" cy="170" r="2"/><circle cx="1760" cy="95" r="2.3"/><circle cx="1850" cy="300" r="1.8"/>
+    <path d="m355 330 5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/>
+    <path d="m1020 300 4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>
+    <path d="m1715 390 4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>
+  </g>
+
+  <circle cx="1530" cy="238" r="95" fill="#f5d992" opacity=".16" filter="url(#soft-glow)"/>
+  <circle cx="1530" cy="238" r="55" fill="url(#moon)"/>
+
+  <g fill="#0b292a">
+    <path d="M0 690 185 470l185 220v510H0z"/>
+    <path d="M210 710 405 455l195 255v490H210z"/>
+    <path d="M1510 700 1695 450l185 250v500h-370z"/>
+    <path d="M1715 710 1860 500l160 210v490h-305z"/>
+  </g>
+  <g fill="#123a35">
+    <path d="m95 610 92-170 92 170h-55l76 125H75l76-125z"/>
+    <path d="m335 620 99-190 100 190h-61l82 135H314l82-135z"/>
+    <path d="m1600 595 95-180 96 180h-58l78 132h-235l78-132z"/>
+    <path d="m1790 630 73-140 74 140h-45l62 106h-183l62-106z"/>
+  </g>
+  <g fill="#f3d37e">
+    <circle cx="143" cy="563" r="5"/><circle cx="202" cy="626" r="4"/><circle cx="421" cy="548" r="5"/>
+    <circle cx="475" cy="622" r="4"/><circle cx="1662" cy="548" r="5"/><circle cx="1720" cy="620" r="4"/>
+    <circle cx="1854" cy="574" r="5"/>
+  </g>
+
+  <path d="M0 905c250-105 415 72 670 22s408-137 680-24 386 42 570-4v301H0z" fill="#193f3c"/>
+  <path d="M0 1000c250-130 475 22 735-30s415-67 650 12 364 42 535-35v253H0z" fill="url(#snow)"/>
+  <path d="M0 1082c265-52 426 59 690 12s430-48 667 21 376 10 563-21v106H0z" fill="#f0f3e8" opacity=".72"/>
+
+  <g fill="#fff" opacity=".8">
+    <circle cx="225" cy="984" r="3"/><circle cx="330" cy="1040" r="2"/><circle cx="830" cy="1010" r="3"/>
+    <circle cx="1050" cy="1088" r="2.5"/><circle cx="1420" cy="1000" r="3"/><circle cx="1740" cy="1060" r="2"/>
+  </g>
+</svg>

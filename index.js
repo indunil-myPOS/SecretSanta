@@ -1,143 +1,271 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs").promises;
-const fs_library = require("fs");
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
 const CryptoJS = require("crypto-js");
 
 const app = express();
-const port = 3000;
+const port = Number(process.env.PORT) || 3000;
+const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS, 10);
+if (Number.isInteger(trustProxyHops) && trustProxyHops > 0) {
+  app.set("trust proxy", trustProxyHops);
+}
+const distributionsFolder = path.join(__dirname, "public", "dis");
+const privateKeysFolder = path.join(__dirname, "data", "distribution-keys");
+const hrSessionSecret = crypto.randomBytes(32);
+const hrLoginAttempts = new Map();
+let giftWorkflowQueue = Promise.resolve();
 
 app.use(express.json()); // Parse JSON in request body
 app.use(express.urlencoded({ extended: true })); // Parses URL-encoded payload
 
+app.use("/dis", (req, res, next) => {
+  let requestedPath;
+  try {
+    requestedPath = decodeURIComponent(req.path);
+  } catch {
+    return res.sendStatus(400);
+  }
+  if (!/^\/\d{15}\.json$/.test(requestedPath)) {
+    return res.sendStatus(404);
+  }
+  next();
+});
+
 // Serve static files from the public directory (includes your HTML file)
 app.use(express.static(path.join(__dirname, "public")));
 
-app.get("/api/view/pairs", async (req, res) => {
-  const version = req.query.version;
-  console.log({ version });
+function isValidDistributionVersion(version) {
+  return typeof version === "string" && /^\d{15}$/.test(version);
+}
 
-  const fs = require("fs");
-  const path = require("path");
+async function readDistributionKey(version) {
+  if (!isValidDistributionVersion(version)) {
+    throw new Error("Invalid distribution version");
+  }
 
-  var key = "";
-  var pairs = "";
-  var identical = [];
-  var refined = [];
+  const privateKeyPath = path.join(privateKeysFolder, `${version}.key.json`);
+  const keyData = JSON.parse(await fs.readFile(privateKeyPath, "utf8"));
+  if (!keyData || typeof keyData.key !== "string" || keyData.key.length === 0) {
+    throw new Error("Distribution key is invalid");
+  }
+  return keyData.key;
+}
 
-  // Asynchronous file reading
-  const folderPath = path.join(__dirname, "public", "dis");
-  const pairPath = path.join(folderPath, `${version}.json`);
-  const keyPath = path.join(folderPath, `${version}.key.json`);
-  console.log({ keyPath, pairPath });
+function requireHrSession(req, res, next) {
+  const authorization = req.get("authorization") || "";
+  const match = authorization.match(/^Bearer ([^\s]+)$/);
+  if (!match) {
+    return res.status(401).json({ error: "HR sign-in required" });
+  }
 
   try {
-    const data = fs.readFileSync(keyPath, "utf8"); // Synchronously read the file
-    //console.log("File content:", data);
-    key = JSON.parse(data).key;
-
-    //get player list
-    try {
-      const data = fs.readFileSync(pairPath, "utf8"); // Synchronously read the file
-      //console.log("File content:", data);
-      pairs = JSON.parse(data);
-
-      pairs.encryptedList.map((item) => {
-        //console.log(decryptMessage(item.participant, key), item.santa);
-        identical.push(
-          item.santa.name,
-          decryptMessage(item.participant, key).name
-        );
-        refined.push({
-          santa: item.santa.name,
-          participant: decryptMessage(item.participant, key).name,
-        });
-      });
-
-      res.json({
-        pairsCount: refined.length,
-        identicalLines: Object.keys(findIdenticalCount(identical)).length,
-        identical: findIdenticalCount(identical),
-        //pairs: refined,
-      });
-      //res.json(pairs);
-      //var recipient = decryptMessage();
-    } catch (err) {
-      console.error("Error reading file:", err);
-      res.send(404);
+    const session = jwt.verify(match[1], hrSessionSecret, {
+      audience: "secret-santa-handover",
+      issuer: "secret-santa",
+    });
+    if (session.role !== "hr") {
+      return res.status(401).json({ error: "HR sign-in required" });
     }
-    //res.json({ key });
-  } catch (err) {
-    console.error("Error reading file:", err);
-    res.send(404);
+    next();
+  } catch {
+    res.status(401).json({ error: "HR session expired; sign in again" });
+  }
+}
+
+function requireSecureTransport(req, res, next) {
+  if (process.env.NODE_ENV === "production" && !req.secure) {
+    return res.status(403).json({ error: "HTTPS is required for HR access" });
+  }
+  next();
+}
+
+function serializeGiftWorkflow(work) {
+  const result = giftWorkflowQueue.then(work);
+  giftWorkflowQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function findGiftAssignment(code) {
+  const files = (await fs.readdir(distributionsFolder))
+    .filter((file) => /^\d{15}\.json$/.test(file))
+    .sort((a, b) => b.localeCompare(a));
+
+  for (const file of files) {
+    const version = file.slice(0, -5);
+    const filePath = path.join(distributionsFolder, file);
+    const distribution = JSON.parse(await fs.readFile(filePath, "utf8"));
+    if (!Array.isArray(distribution.encryptedList)) {
+      continue;
+    }
+
+    const matches = distribution.encryptedList.filter(
+      (pair) => pair.participant === code
+    );
+    if (matches.length === 0) {
+      continue;
+    }
+    if (matches.length !== 1 || !Array.isArray(distribution.initialList)) {
+      throw new Error("Distribution assignment is ambiguous or invalid");
+    }
+
+    const key = await readDistributionKey(version);
+    const participant = decryptMessage(matches[0].participant, key);
+    if (!participant || participant.id === undefined || participant.id === null) {
+      throw new Error("QR assignment could not be validated");
+    }
+
+    const participantEntry = distribution.initialList.find(
+      (entry) => String(entry.id) === String(participant.id)
+    );
+    if (!participantEntry) {
+      throw new Error("QR assignment does not match the participant list");
+    }
+
+    return { version, filePath, distribution, participant, participantEntry };
+  }
+  return null;
+}
+
+function getDeliveryParticipant(participant) {
+  return {
+    id: participant.id,
+    name: typeof participant.name === "string" ? participant.name : "",
+    company: typeof participant.company === "string" ? participant.company : "",
+    department:
+      typeof participant.department === "string" ? participant.department : "",
+  };
+}
+
+app.post("/api/hr/login", requireSecureTransport, (req, res) => {
+  const accessCode =
+    req.body && typeof req.body.accessCode === "string" ? req.body.accessCode : "";
+  const configuredCode = process.env.HR_ACCESS_CODE;
+  if (!configuredCode || configuredCode.length < 16) {
+    return res.status(503).json({ error: "HR access is not configured securely" });
+  }
+
+  const now = Date.now();
+  const ip = req.ip;
+  for (const [attemptIp, attempt] of hrLoginAttempts) {
+    if (attempt.resetAt <= now) {
+      hrLoginAttempts.delete(attemptIp);
+    }
+  }
+  let attempts = hrLoginAttempts.get(ip);
+  if (!attempts || attempts.resetAt <= now) {
+    attempts = { count: 0, resetAt: now + 15 * 60 * 1000 };
+    hrLoginAttempts.set(ip, attempts);
+  }
+  if (attempts.count >= 5) {
+    return res.status(429).json({ error: "Too many sign-in attempts; try again later" });
+  }
+
+  const expectedHash = crypto.createHash("sha256").update(configuredCode).digest();
+  const actualHash = crypto.createHash("sha256").update(accessCode.slice(0, 256)).digest();
+  if (accessCode.length > 256 || !crypto.timingSafeEqual(expectedHash, actualHash)) {
+    attempts.count += 1;
+    return res.status(401).json({ error: "Invalid HR access code" });
+  }
+
+  hrLoginAttempts.delete(ip);
+  const token = jwt.sign({ role: "hr" }, hrSessionSecret, {
+    audience: "secret-santa-handover",
+    expiresIn: "15m",
+    issuer: "secret-santa",
+  });
+  res.json({ token, expiresIn: 900 });
+});
+
+app.get("/api/view/pairs", async (req, res) => {
+  const version = req.query.version;
+  if (!isValidDistributionVersion(version)) {
+    return res.status(400).json({ error: "Invalid distribution version" });
+  }
+
+  try {
+    const [key, distributionText] = await Promise.all([
+      readDistributionKey(version),
+      fs.readFile(path.join(distributionsFolder, `${version}.json`), "utf8"),
+    ]);
+    const distribution = JSON.parse(distributionText);
+    const identical = [];
+
+    for (const item of distribution.encryptedList) {
+      const participant = decryptMessage(item.participant, key);
+      if (!participant) {
+        return res.status(500).json({ error: "Distribution data is invalid" });
+      }
+      identical.push(item.santa.name, participant.name);
+    }
+
+    const counts = findIdenticalCount(identical);
+    res.json({
+      pairsCount: distribution.encryptedList.length,
+      identicalLines: Object.keys(counts).length,
+      identical: counts,
+    });
+  } catch (error) {
+    console.error("Unable to read distribution:", error.message);
+    res.status(404).json({ error: "Distribution not found" });
   }
 });
 
-app.get("/latestDis", (req, res) => {
-  // Specify the path to your server-side folder
-  const folderPath = path.join(__dirname, "public" + "/dis");
-
-  fs_library.readdir(folderPath, (err, files) => {
-    if (err) {
-      return res.status(500).send("Error reading folder");
+app.get("/latestDis", async (req, res) => {
+  try {
+    const files = await fs.readdir(distributionsFolder);
+    const distributions = files
+      .filter((file) => /^\d{15}\.json$/.test(file))
+      .sort((a, b) => b.localeCompare(a));
+    if (distributions.length === 0) {
+      return res.sendStatus(404);
     }
 
-    // Filter out directories
-    const fileStats = files
-      .map((file) => ({
-        name: file,
-        time: fs_library.statSync(path.join(folderPath, file)).ctime.getTime(),
-      }))
-      .filter(
-        (file) =>
-          !fs_library.statSync(path.join(folderPath, file.name)).isDirectory()
-      )
-      .sort((a, b) => b.time - a.time);
-
-    if (fileStats.length > 0) {
-      const latestFile = fileStats[0].name;
-      res.json({
-        dis: latestFile,
-        version: latestFile.slice(0, -5),
-      });
-    } else {
-      res.send(404);
-    }
-  });
+    const latestFile = distributions[0];
+    res.json({
+      dis: latestFile,
+      version: latestFile.slice(0, -5),
+    });
+  } catch (error) {
+    console.error("Unable to read distributions:", error.message);
+    res.status(500).json({ error: "Unable to read distributions" });
+  }
 });
 
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-app.post("/api/saveJson", async (req, res) => {
+app.post("/api/saveJson", requireSecureTransport, requireHrSession, async (req, res) => {
   try {
     const jsonData = req.body;
-    var dis = getFormattedDateString();
+    if (
+      !jsonData ||
+      typeof jsonData.key !== "string" ||
+      !Array.isArray(jsonData.initialList) ||
+      !Array.isArray(jsonData.encryptedList)
+    ) {
+      return res.status(400).json({ error: "Invalid distribution data" });
+    }
 
-    const folderPath = path.join(__dirname, "public" + "/dis");
-    const filePath = path.join(folderPath, dis + ".json");
-    const keyFilePath = path.join(folderPath, dis + ".key.json");
+    const dis = getFormattedDateString();
+    const filePath = path.join(distributionsFolder, `${dis}.json`);
+    const keyFilePath = path.join(privateKeysFolder, `${dis}.key.json`);
 
-    // Check if the directory exists, create it if not
-    await fs.mkdir(folderPath, { recursive: true });
-
-    var newkeyData = {
-      key: jsonData.key,
-    };
-    var newJsonData = jsonData;
-    delete newJsonData.key;
-
-    console.log({
-      newJsonData,
-      newkeyData,
+    await Promise.all([
+      fs.mkdir(distributionsFolder, { recursive: true }),
+      fs.mkdir(privateKeysFolder, { recursive: true }),
+    ]);
+    await fs.writeFile(keyFilePath, JSON.stringify({ key: jsonData.key }, null, 2), {
+      flag: "wx",
+      mode: 0o600,
     });
-
-    // Save JSON data to a file
-    await fs.writeFile(keyFilePath, JSON.stringify(newkeyData, null, 2));
-    await fs.writeFile(filePath, JSON.stringify(newJsonData, null, 2));
+    const { key, ...distribution } = jsonData;
+    await fs.writeFile(filePath, JSON.stringify(distribution, null, 2), {
+      flag: "wx",
+    });
 
     res.status(200).json({
       message: "JSON data saved successfully.",
@@ -149,43 +277,184 @@ app.post("/api/saveJson", async (req, res) => {
   }
 });
 
-app.post("/reveal-participant", (req, res) => {
-  const fs = require("fs");
-  const path = require("path");
-  // Send 200 OK response immediately
-  res.sendStatus(200);
+app.post("/api/handover", requireSecureTransport, requireHrSession, async (req, res) => {
+  const code =
+    req.body && typeof req.body.code === "string" ? req.body.code.trim() : "";
+  if (!code || code.length > 4096) {
+    return res.status(400).json({ error: "Invalid QR code" });
+  }
 
-  var key = "";
+  const work = serializeGiftWorkflow(async () => {
+    const assignment = await findGiftAssignment(code);
+    if (!assignment) {
+      return { status: 404, body: { error: "QR code is not recognized" } };
+    }
 
-  const { version, pair } = req.body; // Extract values from body
-  var participant = JSON.parse(pair).participant;
-  var santa = JSON.parse(pair).santa;
-  console.log("Received version:", version, "pair:", pair);
-  console.log({ santa, participant });
+    const { participantEntry, participant, distribution, filePath, version } = assignment;
+    const alreadyGifted = participantEntry.gifted === true;
+    if (!alreadyGifted) {
+      participantEntry.gifted = true;
+      participantEntry.giftedAt = new Date().toISOString();
+      await fs.writeFile(filePath, JSON.stringify(distribution, null, 2));
+    }
 
-  // Asynchronous file reading
-  const folderPath = path.join(__dirname, "public", "dis");
-  const filePath = path.join(folderPath, `${version}.key.json`);
-  console.log({ folderPath, filePath });
+    return {
+      status: 200,
+      body: {
+        distribution: version,
+        participantId: participant.id,
+        alreadyGifted,
+      },
+    };
+  });
 
   try {
-    const data = fs.readFileSync(filePath, "utf8"); // Synchronously read the file
-    //console.log("File content:", data);
-    key = JSON.parse(data).key;
+    const result = await work;
+    res.status(result.status).json(result.body);
+  } catch (error) {
+    console.error("Unable to record gift handover:", error.message);
+    res.status(500).json({ error: "Unable to record gift handover" });
+  }
+});
 
-    //console.log({ participant, key });
-    //console.log(decryptMessage(participant, key));
-    var recipient = decryptMessage(participant, key);
+app.post(
+  "/api/gift-distribution/preview",
+  requireSecureTransport,
+  requireHrSession,
+  async (req, res) => {
+    const code =
+      req.body && typeof req.body.code === "string" ? req.body.code.trim() : "";
+    if (!code || code.length > 4096) {
+      return res.status(400).json({ error: "Invalid QR code" });
+    }
 
-    sendMail(
-      santa.name,
-      santa.email,
+    try {
+      const result = await serializeGiftWorkflow(async () => {
+        const assignment = await findGiftAssignment(code);
+        if (!assignment) {
+          return { status: 404, body: { error: "QR code is not recognized" } };
+        }
+        if (assignment.participantEntry.gifted !== true) {
+          return {
+            status: 409,
+            body: { error: "This gift has not been handed over to HR yet" },
+          };
+        }
+
+        return {
+          status: 200,
+          body: {
+            distribution: assignment.version,
+            participant: getDeliveryParticipant(assignment.participantEntry),
+            alreadyDelivered: assignment.participantEntry.delivered === true,
+            deliveredAt: assignment.participantEntry.deliveredAt || null,
+          },
+        };
+      });
+      res.status(result.status).json(result.body);
+    } catch (error) {
+      console.error("Unable to look up gift recipient:", error.message);
+      res.status(500).json({ error: "Unable to look up gift recipient" });
+    }
+  }
+);
+
+app.post(
+  "/api/gift-distribution/confirm",
+  requireSecureTransport,
+  requireHrSession,
+  async (req, res) => {
+    const code =
+      req.body && typeof req.body.code === "string" ? req.body.code.trim() : "";
+    if (!code || code.length > 4096) {
+      return res.status(400).json({ error: "Invalid QR code" });
+    }
+
+    try {
+      const result = await serializeGiftWorkflow(async () => {
+        const assignment = await findGiftAssignment(code);
+        if (!assignment) {
+          return { status: 404, body: { error: "QR code is not recognized" } };
+        }
+        if (assignment.participantEntry.gifted !== true) {
+          return {
+            status: 409,
+            body: { error: "This gift has not been handed over to HR yet" },
+          };
+        }
+
+        const alreadyDelivered = assignment.participantEntry.delivered === true;
+        if (!alreadyDelivered) {
+          assignment.participantEntry.delivered = true;
+          assignment.participantEntry.deliveredAt = new Date().toISOString();
+          await fs.writeFile(
+            assignment.filePath,
+            JSON.stringify(assignment.distribution, null, 2)
+          );
+        }
+
+        return {
+          status: 200,
+          body: {
+            distribution: assignment.version,
+            participant: getDeliveryParticipant(assignment.participantEntry),
+            alreadyDelivered,
+            deliveredAt: assignment.participantEntry.deliveredAt,
+          },
+        };
+      });
+      res.status(result.status).json(result.body);
+    } catch (error) {
+      console.error("Unable to confirm gift delivery:", error.message);
+      res.status(500).json({ error: "Unable to confirm gift delivery" });
+    }
+  }
+);
+
+app.post("/reveal-participant", async (req, res) => {
+  const { version, pair } = req.body || {};
+  if (!isValidDistributionVersion(version) || typeof pair !== "string") {
+    return res.status(400).json({ error: "Invalid participant request" });
+  }
+
+  try {
+    const parsedPair = JSON.parse(pair);
+    if (
+      typeof parsedPair.participant !== "string" ||
+      !parsedPair.santa ||
+      parsedPair.santa.id === undefined ||
+      parsedPair.santa.id === null
+    ) {
+      return res.status(400).json({ error: "Invalid participant request" });
+    }
+
+    const distribution = JSON.parse(
+      await fs.readFile(path.join(distributionsFolder, `${version}.json`), "utf8")
+    );
+    const matches = distribution.encryptedList.filter(
+      (entry) => String(entry.santa.id) === String(parsedPair.santa.id)
+    );
+    if (matches.length !== 1 || matches[0].participant !== parsedPair.participant) {
+      return res.status(400).json({ error: "Participant assignment is not valid" });
+    }
+
+    const key = await readDistributionKey(version);
+    const recipient = decryptMessage(matches[0].participant, key);
+    if (!recipient) {
+      return res.status(400).json({ error: "Unable to verify participant" });
+    }
+
+    await sendMail(
+      matches[0].santa.name,
+      matches[0].santa.email,
       recipient.name,
       recipient.gender,
       recipient.department
     );
-  } catch (err) {
-    console.error("Error reading file:", err);
+    res.sendStatus(200);
+  } catch (error) {
+    console.error("Unable to reveal participant:", error.message);
+    res.status(500).json({ error: "Unable to send participant details" });
   }
 });
 
@@ -221,7 +490,6 @@ function generateJWT(secretKey, payload) {
   // Generate the JWT
   const token = jwt.sign(data, secretKey, options);
 
-  console.log("Generated JWT:", token);
   return token;
 }
 
@@ -240,8 +508,6 @@ function decryptMessage(encryptedMessage, key) {
       );
     }
 
-    // Log the decrypted message
-    console.log("Decrypted Message:", decryptedMessage);
     return JSON.parse(decryptedMessage);
   } catch (error) {
     console.error("Error during decryption:", error.message);
@@ -335,7 +601,7 @@ async function sendMail(
     <body>
         <div class="email-container">
             <div class="header">
-                <h1>🎄 Secret Santa Game 2024 🎁</h1>
+                <h1>🎄 Secret Santa Game 2026 🎁</h1>
                 <p>Let the Christmas magic begin! Here's all you need to know to participate.</p>
             </div>
 
@@ -378,7 +644,7 @@ async function sendMail(
   const mailOptions = {
     from: "indunil@mypos.lk", // Sender address
     to: participantEmail, // Recipient email address
-    subject: "Secret Santa Game 2024 - Your Partner Details", // Subject line
+    subject: "Secret Santa Game 2026 - Your Partner Details", // Subject line
     html: emailHtml, // HTML email body
   };
 
