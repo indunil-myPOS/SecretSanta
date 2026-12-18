@@ -1,7 +1,7 @@
 // Christmas sounds, all generated with Web Audio: no files to download, nothing to license.
 // Off by default. The choice is remembered, but browsers only allow sound after a click or key press.
 const KEY = 'santaSound';
-let ctx = null, master, noise, bellTimer = 0, beat = 0;
+let ctx = null, master, noise, timer = 0, step = 0, nextAt = 0;
 let on = localStorage.getItem(KEY) === '1';
 
 function setup() {
@@ -39,15 +39,35 @@ function hiss(at, length, volume, freq) {
 }
 // a sleigh bell shake: a few high, slightly clashing tones
 const jingle = (at, volume) => [3150, 4230, 5370, 6480].forEach((f) => tone(f * (0.99 + Math.random() * 0.02), at, 0.22, volume));
-// two bars of bells, then two bars of only wind
-const ring = () => { if (beat % 16 < 8) jingle(ctx.currentTime + 0.02, beat % 2 ? 0.006 : 0.012); beat += 1; };
+
+// "Jingle Bells" chorus (James Pierpont, 1857, public domain) as a music box: note and length in beats
+const FIRST = 'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 ';
+const TUNE = FIRST + 'E1 D1 D1 E1 D2 G2 ' + FIRST + 'G1 G1 F1 D1 C4';
+const HZ = { C: 1046.5, D: 1174.66, E: 1318.51, F: 1396.91, G: 1567.98 };
+const CHORDS = { C: [261.63, 329.63, 392], F: [261.63, 349.23, 440], G: [246.94, 293.66, 392] };
+const BARS = 'CCCCFCGGCCCCFCGC';
+const HALF_BEAT = 0.16, STEPS = 128, REST = 32; // 16 bars, then 4 bars of only bells and wind
+const notes = new Map();
+TUNE.split(' ').reduce((at, n) => { notes.set(at, HZ[n[0]]); return at + Number(n.slice(1)) * 2; }, 0);
+
+function playStep(i, at) {
+  if (i % 2 === 0) jingle(at, i % 4 ? 0.012 : 0.022);
+  if (i >= STEPS) return;
+  const f = notes.get(i);
+  if (f) { tone(f, at, 1.1, 0.16); tone(f * 2, at, 0.5, 0.045); tone(f * 4, at, 0.15, 0.015); }
+  if (i % 2 === 0) tone(CHORDS[BARS[i >> 3]][[0, 2, 1, 2][(i >> 1) % 4]], at, 0.7, 0.06, 'triangle');
+}
+// timers are not exact, so notes are booked slightly ahead on the audio clock
+function book() {
+  while (nextAt < ctx.currentTime + 0.35) { playStep(step, nextAt); step = (step + 1) % (STEPS + REST); nextAt += HALF_BEAT; }
+}
 
 function apply() {
   if (on && !ctx) setup();
   if (!ctx) return;
-  clearInterval(bellTimer);
+  clearInterval(timer);
   const play = on && !document.hidden;
-  if (play) { ctx.resume(); beat = 0; bellTimer = setInterval(ring, 420); }
+  if (play) { ctx.resume(); step = 0; nextAt = ctx.currentTime + 0.15; timer = setInterval(book, 100); }
   master.gain.setTargetAtTime(play ? 1 : 0, ctx.currentTime, 0.08);
   if (!play) setTimeout(() => { if (!on || document.hidden) ctx.suspend(); }, 500);
 }
