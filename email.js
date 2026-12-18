@@ -6,10 +6,13 @@ const COMPANIES = "myPOS × 24X7Retail";
 const firstName = (name) => String(name || "").replace(/^(mr|mrs|ms|miss|dr)\.?\s*/i, "").split(/\s+/)[0] || "there";
 const prettyDate = (iso) =>
   iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "";
+// The gift amount HR saved, always shown the same way: "2500", "Rs. 2,500" and "2500.00" all become "Rs. 2,500". Empty means the default.
+const DEFAULT_BUDGET = 2500;
+const rupees = (value) => `Rs. ${(Math.round(Number(String(value ?? "").replace(/,/g, "").match(/\d+(\.\d+)?/)?.[0])) || DEFAULT_BUDGET).toLocaleString("en-US")}`;
 const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-// e = { budget, deadline, giftDay }; any of them can be empty
+// e = { budget, deadline, giftDay }; dates stay empty, and out of the emails, until HR announces them
 const EMAILS = {
   invite: {
     banner: "You're invited.",
@@ -120,4 +123,4 @@ ${[...m.lines.map(para), codeBox, m.after && para(m.after), steps, ticket, butto
 // SMTP_FROM wins if HR set one
 const sender = () => process.env.SMTP_FROM || { name: `${COMPANIES} Secret Santa`, address: process.env.SMTP_USER };
 
-module.exports = { EMAILS, COMPANIES, compose, sender, firstName, prettyDate };
+module.exports = { EMAILS, COMPANIES, compose, sender, firstName, prettyDate, rupees };

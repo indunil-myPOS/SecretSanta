@@ -325,10 +325,10 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
         <div class="paper step-card" id="step-event">
           <span class="num">3</span>
           <h3>Event details</h3>
-          <p>Shown on the home page and used in the messages.</p>
+          <p>Shown on the home page and used in the messages. Leave the dates empty until they’re announced.</p>
           <form id="event-form">
             <div class="fields">
-              <label>Gifts from<input class="input" id="ev-budget" placeholder="Rs. 2,500" maxlength="40"></label>
+              <label>Gifts from (Rs.)<input class="input" id="ev-budget" type="number" min="1" max="1000000" step="1" inputmode="numeric" required></label>
               <label>Hand gifts to HR by<input class="input" id="ev-deadline" type="date"></label>
               <label>Gift day<input class="input" id="ev-giftday" type="date"></label>
             </div>
@@ -625,7 +625,7 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     if (drawn) $('#draw-done').textContent = `Scrambled on ${fmtDate(overview.drawnAt)}. Pairs are locked and hidden.`;
     const e = overview.event;
     $('#step-event').classList.toggle('done', Boolean(e.deadline && e.giftDay));
-    if (!$('#event-form').dataset.loaded) { $('#ev-budget').value = e.budget; $('#ev-deadline').value = e.deadline; $('#ev-giftday').value = e.giftDay; $('#event-form').dataset.loaded = '1'; }
+    if (!$('#event-form').dataset.loaded) { $('#ev-budget').value = e.budget.replace(/\D/g, ''); $('#ev-deadline').value = e.deadline; $('#ev-giftday').value = e.giftDay; $('#event-form').dataset.loaded = '1'; }
     $('#step-messages').classList.toggle('locked', !drawn);
     renderMessages();
   }

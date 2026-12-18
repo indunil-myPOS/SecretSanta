@@ -5,11 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Secret Santa 2026 · myPOS × 24X7Retail</title>
 <link rel="icon" href="favicon.ico">
+<meta name="description" content="One colleague is counting on you. Find out who, wrap something lovely, and keep the secret until gift day.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="You’re invited: be someone’s Secret Santa">
+<meta property="og:description" content="myPOS × 24X7Retail. One colleague is counting on you. Find out who, and keep the secret.">
+<meta property="og:url" content="{{APP_URL}}/">
+<meta property="og:image" content="{{APP_URL}}/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="560">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gloock&family=Hanken+Grotesk:wght@400;500;600;700&family=Gochi+Hand&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
-<script src="https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs@gh-pages/qrcode.min.js"></script>
 <style>
 :root{--night:#0A1626;--cream:#F4EBDA;--paper:#FBF6EC;--ink:#1E2430;--red:#A8231C;--gold:#DDB257;--pine:#163F31;--muted:#C9D3DE;--muted2:#AEB9C7;
   --display:Gloock,Georgia,serif;--hand:'Gochi Hand',cursive}
@@ -31,7 +39,7 @@ header{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;gap:16px;al
 .pill:hover{background:rgba(6,16,31,.75)}
 .sound{border:0;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .sound .waves,.sound[aria-pressed=true] .cross{display:none}.sound[aria-pressed=true] .waves{display:inline}
-@media (max-width:480px){.pill{white-space:nowrap}header:has(#signout:not([hidden])) a.pill{display:none}}
+@media (max-width:480px){.pill{white-space:nowrap}}
 @media (max-width:700px){.sound{padding:11px 13px}.sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 
 .hero{position:relative;z-index:1;min-height:100vh;min-height:100svh;max-width:1240px;margin:0 auto;padding:120px 40px 80px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:48px;align-items:center}
@@ -59,6 +67,9 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
   box-shadow:inset 0 0 0 1px rgba(90,60,20,.25),inset 0 -30px 60px -30px rgba(90,60,20,.35)}
 .tag::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:multiply;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.04 .9' numOctaves='2'/><feColorMatrix values='0 0 0 0 .45 0 0 0 0 .3 0 0 0 0 .12 0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>")}
+.count-n{margin:0;font-family:var(--display);font-size:112px;line-height:.95;color:var(--red);transform:translateZ(30px)}
+.count-n.word{font-size:58px;line-height:1.3}
+.tag .to{text-align:center;line-height:1.1;text-wrap:balance;min-height:2.2em;display:flex;align-items:center}
 .hole{width:18px;height:18px;border-radius:50%;background:var(--night);box-shadow:0 0 0 3px #B8955F}
 .qr{background:#fff;padding:12px;border-radius:8px;transform:translateZ(30px);line-height:0}
 .to{margin:0;font-family:var(--hand);font-size:26px;transform:translateZ(20px)}
@@ -67,7 +78,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .shadow{width:240px;height:28px;margin-top:44px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);will-change:transform}
 
 .tree-stage{display:flex;flex-direction:column;align-items:center;gap:18px;height:min(78svh,720px)}
-#tree-spot{flex:1;width:100%;min-height:0}
+#tree-spot{flex:1;width:100%;min-height:0;cursor:grab;touch-action:pan-y;border-radius:24px;user-select:none;-webkit-user-select:none}
+#tree-spot.held{cursor:grabbing}#tree-spot:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+.tree-hint{margin:-8px 0 0;font-size:14px;color:var(--cream);text-shadow:0 1px 6px rgba(6,16,31,.9);text-align:center}
+#elf-says{position:fixed;left:0;top:0;z-index:2;max-width:210px;padding:9px 14px 10px;border-radius:16px 16px 16px 4px;background:var(--paper);color:var(--ink);font-family:var(--hand);font-size:20px;line-height:1.1;box-shadow:0 12px 24px -10px rgba(0,0,0,.7);opacity:0;transition:opacity .25s;pointer-events:none;will-change:transform}
+#elf-says.on{opacity:1}
+.bulbs{display:flex;flex-wrap:wrap;gap:20px 16px;list-style:none;margin:34px 0 0;padding:0}
+.bulbs i{position:relative;width:15px;height:21px;border-radius:50% 50% 50% 50%/38% 38% 62% 62%;background:#22344D;box-shadow:inset 0 0 0 1px rgba(244,235,218,.18)}
+.bulbs i::before{content:"";position:absolute;left:4px;top:-5px;width:7px;height:6px;border-radius:2px;background:#4B5F7A}
+.bulbs i.on{background:var(--c);box-shadow:0 0 14px 2px var(--c),inset 3px 3px 4px rgba(255,255,255,.5);animation:twinkle 3.2s ease-in-out infinite;animation-delay:var(--d)}
+@keyframes twinkle{50%{filter:brightness(.72)}}
+.faq details{border-top:1.5px solid rgba(244,235,218,.2)}.faq details:last-child{border-bottom:1.5px solid rgba(244,235,218,.2)}
+.faq summary{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:20px 2px;font-size:19px;font-weight:600;cursor:pointer;list-style:none}
+.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"+";font-family:var(--display);font-size:30px;line-height:1;color:var(--gold);transition:transform .2s}
+.faq details[open] summary::after{transform:rotate(45deg)}.faq summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.faq p{margin:0;padding:0 44px 22px 2px;max-width:68ch;font-size:17px;line-height:1.6;color:var(--muted)}
+footer a{color:inherit}
+@media (prefers-reduced-motion:reduce){.bulbs i.on{animation:none}.faq summary::after{transition:none}}
 .tree-count{margin:0;padding:12px 20px;border-radius:999px;background:rgba(6,16,31,.72);backdrop-filter:blur(8px);font-size:16px;font-weight:600;text-align:center}
 .tree-count b{font-family:var(--display);font-weight:400;font-size:24px;color:var(--gold);margin-right:4px}
 .handin{margin:0;padding:0 0 0 22px;line-height:1.55}.handin li{margin-bottom:8px}
@@ -207,7 +234,7 @@ body.gaming .hero,body.gaming header,body.gaming .below,body.gaming footer,body.
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#DDB257" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/><circle cx="12" cy="12" r="2.5" fill="#DDB257"/></svg>
     Secret Santa 2026
   </span>
-  <span style="display:flex;gap:8px"><button type="button" class="pill sound" id="sound" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/><path class="cross" d="M17 9.5l5 5M22 9.5l-5 5"/></svg><span>Christmas sounds</span></button><button type="button" class="pill" id="signout" hidden style="border:0;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Sign out</button><a class="pill" href="/hr.html">HR desk</a></span>
+  <span style="display:flex;gap:8px"><button type="button" class="pill sound" id="sound" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/><path class="cross" d="M17 9.5l5 5M22 9.5l-5 5"/></svg><span>Christmas sounds</span></button><button type="button" class="pill" id="signout" hidden style="border:0;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Sign out</button></span>
 </header>
 
 <main class="hero">
@@ -225,39 +252,34 @@ body.gaming .hero,body.gaming header,body.gaming .below,body.gaming footer,body.
     <p class="meta" id="event-meta" hidden></p>
   </div>
 
-  <div class="stage" id="stage" role="img" aria-label="A gift tag with a QR code">
+  <div class="stage" id="stage" >
     <div class="tilt" id="tilt">
       <div class="string" style="margin:0 auto"></div>
       <div class="tag">
         <div class="hole"></div>
-        <div class="qr" id="hero-qr">
-          <svg width="160" height="160" viewBox="0 0 21 21" shape-rendering="crispEdges" aria-hidden="true"><rect width="21" height="21" fill="#fff"/><path fill="#163F31" d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z"/><path fill="#fff" d="M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z"/><path fill="#163F31" d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM8 0h1v2H8zM10 1h2v1h-2zM9 3h1v3H9zM11 4h2v2h-2zM8 8h2v1H8zM11 8h1v3h-1zM13 9h3v1h-3zM17 8h2v2h-2zM0 9h2v1H0zM3 8h1v3H3zM5 10h2v1H5zM9 11h1v2H9zM12 12h2v2h-2zM15 11h1v3h-1zM18 12h3v1h-3zM8 14h3v1H8zM10 16h1v3h-1zM12 15h3v1h-3zM14 17h2v2h-2zM17 15h1v2h-1zM19 17h2v1h-2zM8 18h1v3H8zM12 19h1v2h-1zM17 19h2v2h-2z"/></svg>
-        </div>
-        <p class="to">To: a lucky someone</p>
+        <p class="count-n" id="count-n">?</p>
+        <p class="to" id="count-to">Santa is still choosing the date</p>
         <div class="cut"></div>
-        <p class="note">HR gives you a tag like this when you bring your gift.</p>
+        <p class="note">A big tree grows here when the first gift reaches HR.</p>
       </div>
     </div>
     <div class="shadow" id="shadow"></div>
   </div>
   <div class="tree-stage" id="tree-stage" hidden>
-    <div id="tree-spot"></div>
+    <div id="tree-spot" tabindex="0" role="group" aria-label="Christmas tree. Drag it, or use the left and right arrow keys, to turn it. Tap it or press Enter to make a present jump."></div>
     <p class="tree-count" id="tree-count" role="status"></p>
+    <p class="tree-hint" id="tree-hint"></p>
   </div>
 </main>
 
+<div id="elf-says" aria-hidden="true"></div>
+
 <div class="below">
-  <section class="band" id="nolink" hidden>
-    <div class="wrap two">
-      <div>
-        <p class="hand" style="font-size:26px;color:var(--gold);margin:0">Give one gift, get one gift.</p>
-        <h2>Become a Santa.</h2>
-        <p class="muted" style="font-size:17px;line-height:1.6;margin:16px 0 0" id="nolink-msg">You’ll secretly shop for one colleague, and someone else is secretly shopping for you. Write to Santa with your work email to join his team. He replies with a 6-digit code that opens your profile. Only you can open it.</p>
-      </div>
-      <div class="paper" style="display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;transform:rotate(1deg)">
-        <div class="big-env" style="width:100%;max-width:300px;font-size:24px" aria-hidden="true"><span>To: Santa, North Pole</span></div>
-        <button type="button" class="btn red" id="open-post" style="width:100%">Become a Santa</button>
-      </div>
+  <section class="band" id="joined" hidden>
+    <div class="wrap">
+      <p class="hand" style="font-size:26px;color:var(--gold);margin:0" id="joined-kicker"></p>
+      <h2 id="joined-title"></h2>
+      <div class="bulbs" id="bulbs" aria-hidden="true"></div>
     </div>
   </section>
 
@@ -376,14 +398,25 @@ body.gaming .hero,body.gaming header,body.gaming .below,body.gaming footer,body.
       <h2 style="margin-bottom:32px">How it works</h2>
       <ol class="steps">
         <li><b>1</b><strong>Become a Santa</strong><p>Write to Santa with your work email. He replies with a code that opens your profile, then a quick game shows who you’re Santa for.</p></li>
-        <li><b>2</b><strong>Buy something lovely</strong><p>Rs. 2,500 or more. Check their wishlist for ideas.</p></li>
+        <li><b>2</b><strong>Buy something lovely</strong><p><span id="step2"></span>Check their wishlist for ideas.</p></li>
         <li><b>3</b><strong>Drop it at HR</strong><p id="step3">Take your wrapped gift to HR. Stick on the QR tag they give you and tear off your name.</p></li>
         <li><b>4</b><strong>Gift day</strong><p>Get your gift, guess your Santa, and send a thank-you note.</p></li>
       </ol>
     </div>
   </section>
+
+  <section class="band" id="questions">
+    <div class="wrap faq">
+      <h2 style="margin-bottom:32px">Good questions</h2>
+      <details><summary>Can HR see who I got?</summary><p>HR never gets a list of who has whom. They only see who a gift is for when they scan its QR on gift day, and your name has been torn off by then.</p></details>
+      <details><summary>I have no idea what to buy. Help!</summary><p>Start with their wishlist, on your match’s page. If it’s empty, look again in a day or two. Still stuck? Think of what they drink, what’s on their desk, or what they never stop talking about.</p></details>
+      <details><summary>I didn’t get my code. What now?</summary><p>Check your spam folder, and make sure you typed the work email HR has for you. Codes last 10 minutes, and you can ask for a new one. Still nothing? Ask HR to check your address.</p></details>
+      <details><summary>What if I’m away on gift day?</summary><p>Take your gift to HR before you go, and tell them you’ll be away so they know to keep yours for you.</p></details>
+      <details><summary>Can I swap my match?</summary><p>No. The names are scrambled once and then locked, even for HR. Getting someone you hardly know is half the fun.</p></details>
+    </div>
+  </section>
 </div>
-<footer>Made with care for the holiday season · © 2026 myPOS × 24X7Retail</footer>
+<footer>Made with care for the holiday season · © 2026 myPOS × 24X7Retail · <a href="hr.html">HR desk</a></footer>
 
 <dialog id="game" aria-labelledby="game-title">
   <div class="game-top">
@@ -601,7 +634,6 @@ const isRevealed = () => me && localStorage.getItem(revealedKey()) === '1';
 
 function render() {
   const revealed = isRevealed();
-  $('#nolink').hidden = Boolean(me);
   $('#match').hidden = !(me && me.match && revealed);
   $('#mine').hidden = !me;
   $('#receiver').hidden = !(me && me.giftDelivered);
@@ -771,15 +803,45 @@ function showThenFreeze() {
 $('#done-hide').addEventListener('click', () => { freezeAll(); $('#done-peek').focus(); });
 
 // ---------- three warnings before any game: the first clue can already give a name away
+// One is picked at random for each step. Each list matches what the elf is doing in that step.
 const WARNINGS = [
-  { title: 'Psst! Look left. Look right.', text: 'What comes next is top secret, and this screen is easy to read from across the room.', yes: 'Nobody’s looking' },
-  { title: 'Now look behind you.', text: 'Colleagues carrying coffee are the sneakiest of all.', yes: 'It’s just me' },
-  { title: 'Your eyes only. Promise?', text: 'A clue to the name comes next. If anyone walks up, hit the X and it all disappears.', yes: 'Hold to promise' },
+  [ // eyes darting left and right
+    { title: 'Psst! Look left. Look right.', text: 'What comes next is top secret, and this screen is easy to read from across the room.', yes: 'Nobody’s looking' },
+    { title: 'Is the coast clear?', text: 'Check the next desk. Check the one after that. Yes, that one too.', yes: 'All clear' },
+    { title: 'Act natural.', text: 'Pretend this is a very boring spreadsheet while you check who’s nearby.', yes: 'I look very busy' },
+    { title: 'Who’s at the next desk?', text: 'They’ve gone awfully quiet. Quiet people can read screens.', yes: 'They’re not looking' },
+    { title: 'Elf security check!', text: 'Please scan the room for curious colleagues, tall people and anyone with good glasses.', yes: 'Room scanned' },
+    { title: 'Shh. Eyes everywhere.', text: 'Big screens have big audiences. Make sure yours is an audience of one.', yes: 'Just my eyes' },
+  ],
+  [ // the colleague with a coffee pops up behind
+    { title: 'Now look behind you.', text: 'Colleagues carrying coffee are the sneakiest of all.', yes: 'It’s just me' },
+    { title: 'Do you smell coffee?', text: 'Coffee doesn’t walk by itself. Someone is holding that mug.', yes: 'Nobody there' },
+    { title: 'Don’t panic, but…', text: 'I think somebody’s behind you. Turn around slowly and smile.', yes: 'False alarm' },
+    { title: 'Is that your reflection?', text: 'Or is it a colleague who is “just passing by” for the third time?', yes: 'It’s only me' },
+    { title: 'Beware of the tea break.', text: 'That’s when they wander, and wandering people read screens.', yes: 'No wanderers' },
+    { title: 'Check over your shoulder.', text: 'The other one too. They always pick the shoulder you forget.', yes: 'Both shoulders clear' },
+  ],
+  [ // finger on lips; always says a clue is next and how to hide it
+    { title: 'Your eyes only. Promise?', text: 'A clue to the name comes next. If anyone walks up, hit the X and it all disappears.', yes: 'Hold to promise' },
+    { title: 'Swear on the last mince pie.', text: 'A clue to the name comes next, and you tell nobody. Someone coming? Hit the X.', yes: 'Hold to swear' },
+    { title: 'Can you keep a secret?', text: 'Until gift day, not a word. A clue comes next, and the X hides everything fast.', yes: 'Hold to say yes' },
+    { title: 'Raise your right mitten.', text: 'Repeat after me: “I will not squeal.” A clue comes next. The X hides it in a hurry.', yes: 'Hold to take the oath' },
+    { title: 'Last chance to back out.', text: 'After this you know too much. A clue comes next, and the X is your escape hatch.', yes: 'Hold to go in' },
+    { title: 'The nice list is watching.', text: 'Blabbing gets you moved to the other one. A clue comes next. Hit the X if anyone comes.', yes: 'Hold to stay nice' },
+  ],
 ];
+const lastWarned = [];
+let warnings = [];
+function pickWarnings() { // never the same one twice in a row
+  warnings = WARNINGS.map((list, i) => {
+    const fresh = list.filter((w) => w !== lastWarned[i]);
+    return (lastWarned[i] = fresh[Math.floor(Math.random() * fresh.length)]);
+  });
+}
 let gateStep = 0, gateGo = null, gateRaf = 0, gateReady = 0;
-function warn(then) { gateGo = then; gateStep = 0; drawGate(); }
+function warn(then) { gateGo = then; gateStep = 0; pickWarnings(); drawGate(); }
 function drawGate() {
-  const w = WARNINGS[gateStep], yes = $('#gate-yes');
+  const w = warnings[gateStep], yes = $('#gate-yes');
   showPanel('g-gate', 1);
   $('#elf').dataset.step = gateStep + 1;
   $('#gate-count').textContent = `Warning ${gateStep + 1} of ${WARNINGS.length}`;
@@ -1065,7 +1127,6 @@ $('#code-form').addEventListener('submit', async (e) => {
     else $('#mine').scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth' });
   } catch { $('#code-status').textContent = 'That didn’t work. Try again.'; }
 });
-$('#open-post').addEventListener('click', openPost);
 
 // ---------- hero buttons
 $('#cta-main').addEventListener('click', () => {
@@ -1079,15 +1140,75 @@ $('#signout').addEventListener('click', async () => { await fetch('/api/auth/log
 
 // ---------- event details from HR (budget and dates)
 const niceDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+// what the hanging tag counts down to: HR's deadline when it's close, otherwise gift day
+function countdown(e) {
+  const days = (iso) => Math.round((new Date(`${iso}T12:00:00`) - new Date().setHours(12, 0, 0, 0)) / 864e5);
+  const due = e.deadline ? days(e.deadline) : -1, day = e.giftDay ? days(e.giftDay) : null;
+  if (due === 0) return { n: 'Today', text: 'is the last day to bring your gift to HR' };
+  if (due > 0 && (due <= 3 || day === null)) return { n: String(due), text: `${due === 1 ? 'day' : 'days'} left to bring your gift to HR` };
+  if (day === null) return { n: '?', text: 'Santa is still choosing the date' };
+  if (day === 0) return { n: 'Today', text: 'is gift day!' };
+  return day > 0 ? { n: String(day), text: `${day === 1 ? 'sleep' : 'sleeps'} until gift day` } : { n: 'Ho ho!', text: 'Thank you for being a Santa' };
+}
+// one bulb per person, lit when they join. Numbers only, never names.
+let bulbsShown = '';
+function renderJoined({ total, joined }) {
+  $('#joined').hidden = !total;
+  if (!total || bulbsShown === `${joined}/${total}`) return;
+  bulbsShown = `${joined}/${total}`;
+  const left = total - joined;
+  $('#joined-kicker').textContent = left ? 'Every Santa lights a bulb' : 'Look at that!';
+  $('#joined-title').textContent = !joined ? `${total} bulbs. Be the first to light one.` : left ? `${joined} of ${total} Santas have joined.` : `All ${total} Santas are in.`;
+  const colours = ['#E5483F', '#F2B632', '#3FAE6B', '#4C8DF0', '#F4EBDA'];
+  // ponytail: lit bulbs are spread with a fixed step that never lands twice on one bulb; capped at 200 bulbs
+  const n = Math.min(total, 200), lit = Math.round((joined / total) * n), gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  let step = Math.max(1, Math.round(n * 0.382)); while (gcd(step, n) !== 1) step += 1;
+  const on = new Set(Array.from({ length: lit }, (_, i) => (i * step) % n));
+  $('#bulbs').replaceChildren(...Array.from({ length: n }, (_, i) => { const b = document.createElement('i'); if (on.has(i)) { b.className = 'on'; b.style.setProperty('--c', colours[i % 5]); b.style.setProperty('--d', `${-((i * 0.7) % 3.2)}s`); } return b; }));
+}
+
+// ---------- the tree: drag to spin, tap for a surprise, and elves who come and go as they please
+let treeTouched = false;
+{
+  const spot = $('#tree-spot'); let x = 0, moved = 0, down = false;
+  spot.addEventListener('pointerdown', (e) => { down = true; moved = 0; x = e.clientX; spot.setPointerCapture(e.pointerId); spot.classList.add('held'); world.holdTree(true); });
+  spot.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - x; x = e.clientX; moved += Math.abs(dx); world.turnTree(dx * 0.011); if (moved > 8) treeTouched = true; });
+  const drop = (e) => { if (!down) return; down = false; spot.classList.remove('held'); world.holdTree(false); if (e.type === 'pointerup' && moved < 6) { treeTouched = true; world.pokeTree(); } };
+  spot.addEventListener('pointerup', drop); spot.addEventListener('pointercancel', drop);
+  spot.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); treeTouched = true; world.turnTree(e.key === 'ArrowLeft' ? -0.12 : 0.12); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); treeTouched = true; world.pokeTree(); }
+  });
+  spot.addEventListener('mousedown', (e) => e.preventDefault()); // dragging must not select the page's text
+  const bubble = $('#elf-says');
+  world.elvesSay([
+    'I counted the gifts. Twice.', 'Is that one for me?', 'I didn’t shake any boxes. Honest.', 'Who ate my mince pie?', 'Have you wrapped yours yet?',
+    'I know who has you. Not telling!', 'My hat is itchy.', 'Nice wrapping!', 'Shh, I’m on a break.', 'Santa says hi.', 'Don’t tell HR I was here.', 'This one rattles!',
+    'Is it home time yet?', 'I only fell over twice today.', 'Spin the tree, go on!', 'Smells like gingerbread.', 'I’m taller in person.', 'Boo!', 'Have you seen a reindeer?', 'More glitter. Always more glitter.',
+  ], (line, sx, sy) => {
+    const show = Boolean(line) && sy > 60 && !document.body.classList.contains('gaming') && scrollY < innerHeight * 0.5;
+    bubble.classList.toggle('on', show);
+    if (!show) return;
+    if (bubble.textContent !== line) bubble.textContent = line;
+    bubble.style.transform = `translate(${Math.max(10, Math.min(innerWidth - bubble.offsetWidth - 10, sx + 6))}px, ${sy - bubble.offsetHeight}px)`;
+  });
+}
+
 async function loadEvent() {
   const e = await fetch('/api/event', { cache: 'no-store' }).then((r) => r.json());
   const bits = [e.budget && `Gifts from ${e.budget}`, e.deadline && `Drop at HR by ${niceDate(e.deadline)}`, e.giftDay && `Gift day ${niceDate(e.giftDay)}`].filter(Boolean);
   $('#event-meta').textContent = bits.join(' · '); $('#event-meta').hidden = !bits.length;
+  $('#step2').textContent = `${e.budget} or more. `;
   if (e.deadline) $('#step3').textContent = `Take your wrapped gift to HR by ${niceDate(e.deadline)}. Stick on the QR tag they give you and tear off your name.`;
   // from the first gift HR collects, the tag makes way for a tree that grows with every gift
   const { total, collected } = e.gifts;
   $('#stage').hidden = collected > 0; $('#tree-stage').hidden = collected === 0;
   const count = document.createElement('b'); count.textContent = collected;
+  const when = countdown(e);
+  $('#count-n').textContent = when.n; $('#count-n').classList.toggle('word', when.n.length > 3); $('#count-to').textContent = when.text;
+  if (!treeTouched) $('#tree-hint').textContent = 'Drag the tree to spin it. Tap it for a surprise.';
+  else $('#tree-hint').textContent = /\d/.test(when.n) ? `${when.n} ${when.text}` : when.n === '?' ? when.text : `${when.n} ${when.text}`;
+  renderJoined(e.santas);
   $('#tree-count').replaceChildren(count, collected === total ? ` gift${total === 1 ? '' : 's'}. Every one is under the tree!` : ` of ${total} gifts under the tree`);
   world.setTree(total, collected);
 }
@@ -1100,7 +1221,7 @@ world.standTreeIn(() => {
 loadEvent().catch(() => {});
 setInterval(() => { if (!document.hidden) loadEvent().catch(() => {}); }, 15000);
 // the hero tag's QR is real too: it opens this site
-if (window.QRCode) { $('#hero-qr').replaceChildren(); new QRCode($('#hero-qr'), { text: location.origin, width: 160, height: 160, colorDark: '#163F31', correctLevel: QRCode.CorrectLevel.M }); }
+
 
 // ---------- start
 try { me = await api('/api/me'); } catch { /* not signed in yet */ }

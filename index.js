@@ -3,7 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { scramble, sameDepartment } = require("./scramble");
-const { compose, sender, firstName, prettyDate } = require("./email");
+const { compose, sender, firstName, prettyDate, rupees } = require("./email");
 const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
 const { DatabaseSync } = require("node:sqlite");
@@ -165,6 +165,11 @@ const notify = (p, kind) =>
 
 // ---------- middleware
 app.use(express.json({ limit: "100kb" }));
+// The landing page needs the site's full address in its link preview (WhatsApp, Teams)
+app.get(["/", "/index.html"], (req, res) => {
+  res.type("html").set("Cache-Control", "no-cache").send(fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8").replaceAll("{{APP_URL}}", appUrl));
+});
+app.get("/share.png", (req, res) => res.sendFile(path.join(__dirname, "emails", "invite.png")));
 app.use(express.static(path.join(__dirname, "public")));
 
 function requireSecureTransport(req, res, next) {
@@ -450,7 +455,7 @@ app.post("/api/hr/refresh", requireSecureTransport, requireHrSession, (req, res)
 const hr = (handler) => [requireSecureTransport, requireHrSession, route(handler)];
 
 const setting = (key) => q("SELECT value FROM settings WHERE key = ?").get(key)?.value || "";
-const eventInfo = () => ({ budget: setting("budget"), deadline: setting("deadline"), giftDay: setting("giftDay") });
+const eventInfo = () => ({ budget: rupees(setting("budget")), deadline: setting("deadline"), giftDay: setting("giftDay") });
 
 app.get(
   "/api/hr/overview",
@@ -533,7 +538,7 @@ app.put(
   "/api/hr/event",
   ...hr((req) => {
     const date = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
-    const values = { budget: String(req.body?.budget ?? "").trim().slice(0, 40), deadline: date(req.body?.deadline), giftDay: date(req.body?.giftDay) };
+    const values = { budget: rupees(String(req.body?.budget ?? "").slice(0, 12)), deadline: date(req.body?.deadline), giftDay: date(req.body?.giftDay) };
     const save = q("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
     for (const [key, value] of Object.entries(values)) save.run(key, value);
     return eventInfo();
@@ -545,7 +550,8 @@ app.get(
   route(() => {
     const draw = activeDraw();
     const gifts = q("SELECT COUNT(*) AS total, COUNT(gifted_at) AS collected FROM pairs WHERE draw_id = ?").get(draw?.id ?? -1);
-    return { ...eventInfo(), drawn: Boolean(draw), gifts: { total: gifts.total, collected: gifts.collected } };
+    const santas = q("SELECT COUNT(*) AS total, COUNT(last_login_at) AS joined FROM people WHERE active = 1").get();
+    return { ...eventInfo(), drawn: Boolean(draw), gifts: { total: gifts.total, collected: gifts.collected }, santas: { total: santas.total, joined: santas.joined } };
   })
 );
 
@@ -623,12 +629,13 @@ const recipient = (pair) => {
   return { id: p.id, name: p.name, company: p.company, department: p.department };
 };
 
-// Who a gift is for stays hidden until gift day.
+// Who a gift is for stays hidden until gift day, and while no gift day is set.
 function tooEarly() {
   const { giftDay } = eventInfo();
   const d = new Date();
   const today = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-  return giftDay && today < giftDay
+  if (!giftDay) return { status: 409, body: { error: "Names stay hidden until gift day. Set the gift day in Setup first." } };
+  return today < giftDay
     ? { status: 409, body: { error: `Names stay hidden until gift day, ${prettyDate(giftDay)}. If the day has moved, change it in Setup.` } }
     : null;
 }

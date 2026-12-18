@@ -60,7 +60,9 @@ async function signIn(email) {
 
 // --- Emails: both companies, banner attached, nothing unescaped, no gaps when details are missing
 {
-  const { EMAILS, compose } = require("../email");
+  const { EMAILS, compose, rupees } = require("../email");
+  for (const typed of ["", undefined, "abc", "0", "2500", "Rs. 2,500", "2500.00"]) assert.equal(rupees(typed), "Rs. 2,500", `amount "${typed}"`);
+  assert.equal(rupees("3675"), "Rs. 3,675");
   for (const kind of Object.keys(EMAILS)) for (const event of [{}, { budget: "<b>1 & 2</b>", deadline: "2026-12-20", giftDay: "2026-12-23" }]) {
     const mail = compose(kind, { name: "<i>Tester</i> One", event, code: kind === "code" ? "012345" : "", appUrl: "https://santa.example" });
     assert.ok(mail.subject && mail.text.includes("24X7Retail") && mail.html.includes("myPOS × 24X7Retail"), kind);
@@ -88,8 +90,15 @@ async function signIn(email) {
   assert.match(bad.body.error, /listed twice/);
   assert.equal((await call("PUT", "/api/hr/participants", { body: { people } })).status, 401, "upload needs HR");
   assert.equal((await call("PUT", "/api/hr/participants", { hr, body: { people } })).body.saved, 4);
-  await call("PUT", "/api/hr/event", { hr, body: { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay: "2026-12-23" } });
-  assert.deepEqual((await call("GET", "/api/event")).body, { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay: "2026-12-23", drawn: false, gifts: { total: 0, collected: 0 } });
+  const untouched = (await call("GET", "/api/event")).body;
+  assert.deepEqual([untouched.budget, untouched.deadline, untouched.giftDay], ["Rs. 2,500", "", ""], "default amount, dates empty until announced");
+  await call("PUT", "/api/hr/event", { hr, body: { budget: "3000", deadline: "2026-12-20", giftDay: "2026-12-23" } });
+  assert.deepEqual((await call("GET", "/api/event")).body, { budget: "Rs. 3,000", deadline: "2026-12-20", giftDay: "2026-12-23", drawn: false, gifts: { total: 0, collected: 0 }, santas: { total: 4, joined: 0 } });
+  const home = await (await fetch(BASE + "/")).text();
+  assert.match(home, /og:image" content="https?:\/\/[^"{]+\/share\.png"/, "link preview has a full address");
+  const picture = await fetch(BASE + "/share.png");
+  assert.equal(picture.headers.get("content-type"), "image/png");
+  assert.ok((await picture.arrayBuffer()).byteLength > 10000, "link preview picture");
 
   // --- Sign-in with a code; nothing personal in any public route
   log.length = 0;
@@ -153,6 +162,8 @@ async function signIn(email) {
   assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "deadline", onlyPending: true } })).body.sent, 3, "reminder skips Santas who handed in");
   assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "nope" } })).status, 400);
   const setDay = (giftDay) => call("PUT", "/api/hr/event", { hr, body: { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay } });
+  await setDay("");
+  assert.equal((await call("POST", "/api/gift-distribution/preview", { hr, body: { code: tag } })).status, 409, "no gift day set: names stay hidden");
   await setDay("2999-12-23");
   for (const url of ["preview", "confirm"]) {
     const hidden = await call("POST", `/api/gift-distribution/${url}`, { hr, body: { code: tag } });
