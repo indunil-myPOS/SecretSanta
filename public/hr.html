@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Secret Santa 2026 · HR desk</title>
+<link rel="icon" href="favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gloock&family=Hanken+Grotesk:wght@400;500;600;700&family=Gochi+Hand&display=swap" rel="stylesheet">
+<script src="qrcode-reader-master/js/jsQR/jsQR.min.js"></script>
+<style>
+:root{--night:#0A1626;--night2:#0F1F35;--cream:#F4EBDA;--paper:#FBF6EC;--ink:#1E2430;--red:#A8231C;--gold:#DDB257;--pine:#163F31;--green:#2E7A50;--muted:#C9D3DE;--muted2:#AEB9C7;--line:rgba(244,235,218,.12);
+  --display:Gloock,Georgia,serif;--hand:'Gochi Hand',cursive}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;background:var(--night);color:var(--cream);font-family:'Hanken Grotesk',system-ui,sans-serif}
+body{background:radial-gradient(120% 60% at 50% -10%,#1B3150 0%,var(--night) 60%) fixed;min-height:100vh;min-height:100svh}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(1px 1px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 72% 9%,#fff,transparent),radial-gradient(1.5px 1.5px at 38% 30%,#fff,transparent),radial-gradient(1px 1px at 88% 34%,#fff,transparent),radial-gradient(1px 1px at 55% 6%,#fff,transparent),radial-gradient(1px 1px at 24% 44%,#fff,transparent)}
+a{color:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.wrap{position:relative;max-width:980px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0}
+.brand{font-family:var(--display);font-size:20px;display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand small{font-family:'Hanken Grotesk',sans-serif;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.top-links{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pill{color:var(--cream);text-decoration:none;font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;border-radius:999px;border:0;background:rgba(244,235,218,.08);cursor:pointer}
+.pill:hover{background:rgba(244,235,218,.16)}
+h1,h2{font-family:var(--display);font-weight:400;margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 22px;border:0;border-radius:14px;font:inherit;font-weight:700;font-size:16px;text-decoration:none;cursor:pointer;transition:transform .15s cubic-bezier(.2,.8,.2,1)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
+.btn.red{background:var(--red);color:#fff}
+.btn.gold{background:var(--gold);color:#2B1F05}
+.btn.green{background:var(--green);color:#fff}
+.btn.ghost{background:transparent;color:var(--cream);border:1.5px solid rgba(244,235,218,.35)}
+.btn.ghost-dark{background:transparent;color:var(--ink);border:1.5px solid #CDBFA5}
+.btn.block{width:100%}
+.paper{background:var(--paper);color:var(--ink);border-radius:8px 8px 18px 18px;padding:24px;box-shadow:0 24px 40px -24px rgba(0,0,0,.8)}
+.label{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.muted{color:var(--muted)}
+.status{min-height:1.4em;margin:12px 0 0;font-size:15px;line-height:1.45}
+.input{width:100%;height:54px;border-radius:12px;border:1.5px solid #CDBFA5;background:#fff;color:var(--ink);font:inherit;font-size:17px;padding:0 16px}
+
+/* sign in */
+.signin{max-width:420px;margin:8vh auto 0;text-align:center}
+.signin .hand{font-family:var(--hand);font-size:26px;color:var(--gold);margin:0}
+.signin h1{font-size:clamp(40px,8vw,56px);line-height:1;margin:6px 0 28px}
+.signin form{text-align:left;display:flex;flex-direction:column;gap:12px}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:8px 0 22px}
+.stat{padding:16px 18px;border-radius:16px;background:rgba(10,22,38,.6);border:1px solid var(--line)}
+.stat b{display:block;font-family:var(--display);font-weight:400;font-size:clamp(28px,5vw,40px);line-height:1}
+.stat span{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.meter{height:5px;margin-top:10px;border-radius:9px;background:rgba(244,235,218,.14);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--gold);border-radius:9px;transition:width .6s}
+
+/* tabs */
+.tabs{display:flex;gap:4px;padding:4px;border-radius:16px;background:rgba(10,22,38,.7);border:1px solid var(--line);margin-bottom:22px;overflow-x:auto}
+.tab{flex:1 0 auto;min-height:46px;padding:0 16px;border:0;border-radius:12px;background:transparent;color:var(--muted);font:inherit;font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.tab[aria-selected=true]{background:var(--cream);color:var(--ink)}
+.panel-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:18px}
+.panel-head h2{font-size:clamp(30px,5vw,44px);line-height:1}
+.panel-head p{margin:6px 0 0;max-width:520px}
+
+/* scan panels */
+.scan-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:stretch}
+.scan-cta{display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px;border-radius:20px;border:1.5px dashed rgba(221,178,87,.5);background:rgba(10,22,38,.55);text-align:center}
+.scan-cta svg{margin:0 auto}
+.result{display:flex;flex-direction:column;justify-content:center;min-height:240px}
+.result{min-width:0}
+.result .big{font-family:var(--display);font-size:clamp(34px,4.6vw,52px);line-height:1;margin:4px 0 8px;overflow-wrap:anywhere;text-wrap:balance}
+.result .hand{font-family:var(--hand);font-size:24px;margin:0;color:var(--red)}
+.recent{list-style:none;margin:18px 0 0;padding:0}
+.recent li{display:flex;justify-content:space-between;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line);font-size:15px}
+.recent li span:last-child{color:var(--muted2)}
+
+/* people */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.toolbar .search{flex:1 1 240px;height:48px;border-radius:12px;border:1.5px solid rgba(244,235,218,.25);background:var(--night2);color:var(--cream);font:inherit;font-size:16px;padding:0 14px}
+.chip{min-height:48px;padding:0 14px;border-radius:12px;border:1.5px solid rgba(244,235,218,.25);background:transparent;color:var(--cream);font:inherit;font-weight:600;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--gold);color:#2B1F05;border-color:var(--gold)}
+.people{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.people li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:14px 4px;border-bottom:1px solid var(--line)}
+.people .name{font-weight:700;font-size:16px}
+.people .sub{grid-column:1;font-size:13px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.people .badge{grid-row:1/span 2;grid-column:2;align-self:center}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.badge.waiting{background:rgba(244,235,218,.1);color:var(--muted)}
+.badge.gifted{background:rgba(221,178,87,.18);color:var(--gold)}
+.badge.delivered{background:rgba(111,192,143,.18);color:#8FD3A9}
+.empty{padding:28px 0;text-align:center;color:var(--muted)}
+
+/* setup */
+.setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.setup .paper h3{font-family:var(--display);font-weight:400;font-size:28px;margin:0 0 8px}
+.setup .paper p{margin:0 0 16px;line-height:1.5;color:#4A4038}
+.setup .actions{display:flex;flex-wrap:wrap;gap:10px}
+.switch{display:flex;align-items:center;gap:14px;margin-bottom:14px;font-weight:700}
+.switch .dot{width:12px;height:12px;border-radius:50%;background:#B7AA94}
+.switch.on .dot{background:var(--green);box-shadow:0 0 0 4px rgba(46,122,80,.2)}
+.steps-list{display:flex;flex-direction:column;gap:18px}
+.step-card{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 18px}
+.step-card .num{grid-row:span 3;width:48px;height:48px;border-radius:50%;background:#EFE5D2;color:#5A4A3A;font-family:var(--display);font-size:24px;display:flex;align-items:center;justify-content:center}
+.step-card.done .num{background:var(--green);color:#fff}
+.step-card.locked{opacity:.6}
+.step-card > *:not(.num){grid-column:2}
+.done-note{display:inline-flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:10px;background:#E3F0E6;color:#1F5A38;font-weight:600;font-size:14px}
+textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid #CDBFA5;background:#fff;color:var(--ink);font:14px/1.5 ui-monospace,Consolas,monospace;padding:12px;resize:vertical}
+.file-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+.preview{margin-top:14px;max-height:320px;overflow:auto;border:1px solid #E4D8C2;border-radius:10px}
+.preview table{width:100%;border-collapse:collapse;font-size:14px}
+.preview th,.preview td{text-align:left;padding:8px 10px;border-bottom:1px solid #EFE5D2;white-space:nowrap}
+.preview th{position:sticky;top:0;background:#F4EBDA;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.preview tr.bad td{background:#FBE3E0;color:#8E1A14}
+.problems{margin:10px 0 0;padding-left:18px;color:#8E1A14;font-size:14px;line-height:1.5}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.fields label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#4A4038}
+.msg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:14px 0;border-top:1px solid #EFE5D2}
+.msg:first-of-type{border-top:0}
+.msg h4{margin:0;font-size:17px}
+.msg p{margin:0!important;font-size:14px}
+.msg .when{font-size:13px;color:#2E7A50;font-weight:600}
+.msg .only{display:flex;align-items:center;gap:8px;font-size:14px;color:#4A4038}
+.msg .actions{grid-column:2;grid-row:1/span 3;align-self:center}
+@media (max-width:760px){.fields{grid-template-columns:1fr}.msg{grid-template-columns:1fr}.msg .actions{grid-column:1;grid-row:auto}.step-card{grid-template-columns:1fr}.step-card .num{grid-row:auto}.step-card > *:not(.num){grid-column:1}}
+
+/* scanner */
+#scanner{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff}
+#scanner::backdrop{background:#000}
+#scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.viewfinder{position:absolute;left:50%;top:46%;width:min(72vw,320px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:24px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}
+.viewfinder::before,.viewfinder::after{content:"";position:absolute;inset:-3px;border-radius:24px;border:3px solid var(--gold);-webkit-mask:linear-gradient(#000 0 0) top/100% 22% no-repeat,linear-gradient(#000 0 0) bottom/100% 22% no-repeat;mask:linear-gradient(#000 0 0) top/100% 22% no-repeat,linear-gradient(#000 0 0) bottom/100% 22% no-repeat}
+.viewfinder::after{-webkit-mask:linear-gradient(#000 0 0) left/22% 100% no-repeat,linear-gradient(#000 0 0) right/22% 100% no-repeat;mask:linear-gradient(#000 0 0) left/22% 100% no-repeat,linear-gradient(#000 0 0) right/22% 100% no-repeat}
+.scan-top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:18px 20px}
+.scan-bottom{position:absolute;left:0;right:0;bottom:0;padding:24px 20px 36px;text-align:center}
+.scan-bottom p{margin:0 0 6px;font-size:18px;font-weight:700}
+.icon-btn{width:46px;height:46px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+
+/* confirm dialog */
+.confirm{max-width:440px;width:calc(100% - 32px);border:0;border-radius:18px;padding:26px;background:var(--paper);color:var(--ink)}
+.confirm::backdrop{background:rgba(6,16,31,.7)}
+.confirm h3{font-family:var(--display);font-weight:400;font-size:30px;margin:0 0 10px}
+.confirm p{margin:0 0 20px;line-height:1.5}
+.confirm .actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+
+@media (max-width:760px){
+  .wrap{padding:0 16px}
+  .brand small{display:none}
+  .top-links .pill.opt{display:none}
+  .stats{gap:8px}
+  .stat{padding:12px}
+  .scan-card,.setup{grid-template-columns:1fr}
+  .tab{padding:0 12px;font-size:14px}
+  .result{min-height:0}
+}
+@media (prefers-reduced-motion:reduce){.btn,.meter i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DDB257" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/><circle cx="12" cy="12" r="2.5" fill="#DDB257"/></svg>
+      Secret Santa <small>HR desk</small>
+    </a>
+    <nav class="top-links">
+      <a class="pill opt" href="/tv.html" target="_blank" rel="noopener">Office TV</a>
+      <a class="pill opt" href="/reveal.html" target="_blank" rel="noopener">Reveal screen</a>
+      <button type="button" class="pill" id="signout" hidden>Sign out</button>
+    </nav>
+  </header>
+
+  <!-- sign in -->
+  <section class="signin" id="signin">
+    <p class="hand">Santa’s workshop</p>
+    <h1>HR desk</h1>
+    <form id="signin-form" class="paper">
+      <label class="label" for="code" style="color:var(--red)">HR access code</label>
+      <input class="input" id="code" type="password" autocomplete="current-password" required>
+      <button class="btn red block" type="submit">Sign in</button>
+      <p class="status" role="status" id="signin-status" style="margin:0"></p>
+    </form>
+  </section>
+
+  <!-- desk -->
+  <main id="desk" hidden>
+    <section class="stats" aria-label="Progress">
+      <div class="stat"><b id="st-gifted">0</b><span>gifts with HR</span><div class="meter"><i id="mt-gifted" style="width:0"></i></div></div>
+      <div class="stat"><b id="st-delivered">0</b><span>handed out</span><div class="meter"><i id="mt-delivered" style="width:0"></i></div></div>
+      <div class="stat"><b id="st-invited">0</b><span>signed in</span><div class="meter"><i id="mt-invited" style="width:0"></i></div></div>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="HR tasks">
+      <button class="tab" role="tab" aria-selected="true" aria-controls="p-receive" id="t-receive">Receive</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="p-handout" id="t-handout">Hand out</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="p-people" id="t-people">People</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="p-setup" id="t-setup">Setup</button>
+    </div>
+
+    <!-- receive -->
+    <section role="tabpanel" id="p-receive" aria-labelledby="t-receive">
+      <div class="panel-head">
+        <div>
+          <h2>Receive a gift</h2>
+          <p class="muted">Scan the tag when a Santa drops off a gift. Who it’s for stays hidden until gift day.</p>
+        </div>
+      </div>
+      <div class="scan-card">
+        <div class="scan-cta">
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#DDB257" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 012-2h3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M8 21H5a2 2 0 01-2-2v-3M7 12h10"/></svg>
+          <button type="button" class="btn red block" data-scan="receive">Scan a gift tag</button>
+        </div>
+        <div class="paper result" id="receive-result" aria-live="polite">
+          <p class="label" style="color:var(--green)">Ready</p>
+          <p style="margin:0;line-height:1.5">Each gift you receive lights an ornament on the office TV tree.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- hand out -->
+    <section role="tabpanel" id="p-handout" aria-labelledby="t-handout" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Hand out gifts</h2>
+          <p class="muted">Scan a gift to see who it’s for. Confirm once it’s in their hands, and the sleigh flies on the office TV.</p>
+        </div>
+      </div>
+      <div class="scan-card">
+        <div class="scan-cta">
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#DDB257" stroke-width="1.4" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1z"/></svg>
+          <button type="button" class="btn red block" data-scan="handout">Scan a gift tag</button>
+        </div>
+        <div class="paper result" id="handout-result" aria-live="polite">
+          <p class="label" style="color:var(--green)">Ready</p>
+          <p style="margin:0;line-height:1.5">The recipient’s name appears here after you scan.</p>
+        </div>
+      </div>
+      <ul class="recent" id="handout-recent" aria-label="Handed out just now"></ul>
+    </section>
+
+    <!-- people -->
+    <section role="tabpanel" id="p-people" aria-labelledby="t-people" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>People</h2>
+          <p class="muted">Status of the gift each person will receive.</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input class="search" id="search" type="search" placeholder="Search name or department" aria-label="Search people">
+        <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-filter="waiting" aria-pressed="false">Waiting</button>
+        <button type="button" class="chip" data-filter="gifted" aria-pressed="false">With HR</button>
+        <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Delivered</button>
+      </div>
+      <ul class="people" id="people"></ul>
+    </section>
+
+    <!-- setup -->
+    <section role="tabpanel" id="p-setup" aria-labelledby="t-setup" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Setup</h2>
+          <p class="muted">Four steps, top to bottom. Nobody, including HR, ever sees who has whom.</p>
+        </div>
+      </div>
+      <p id="mail-warning" hidden class="paper" style="margin:0 0 18px;color:var(--red);font-weight:600">Email isn’t set up on the server yet, so codes and messages are only written to the server log.</p>
+      <div class="steps-list">
+
+        <div class="paper step-card" id="step-people">
+          <span class="num">1</span>
+          <h3>Upload the people</h3>
+          <p>Download the template, fill it in with Excel, save it as CSV and choose it here. Or copy the columns from Excel and paste them below. Columns: <b>Name, Email</b>, and optionally <b>Department, Employee ID</b>. A header row is fine.</p>
+          <div>
+            <p class="done-note" id="people-saved" hidden></p>
+            <div id="people-editor">
+              <div class="file-row">
+                <label class="btn ghost-dark" style="min-height:44px">Choose CSV file<input type="file" id="csv-file" accept=".csv,.txt,text/csv" hidden></label>
+                <a class="btn ghost-dark" style="min-height:44px" href="/participants-template.csv" download="secret-santa-people.csv">Download template</a>
+                <span class="muted" style="color:#6A5E52" id="csv-name">or paste below</span>
+              </div>
+              <textarea class="paste" id="paste" placeholder="Name, Email, Department, Employee ID&#10;Nimali Silva, nimali@mypos.lk, Support, E1024"></textarea>
+              <div class="actions" style="margin-top:10px"><button type="button" class="btn ghost-dark" id="check">Check the list</button></div>
+              <div id="preview-wrap" hidden>
+                <p style="margin:14px 0 0;font-weight:700" id="preview-summary"></p>
+                <ul class="problems" id="problems"></ul>
+                <div class="preview"><table><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Department</th><th>Employee ID</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
+                <div class="actions" style="margin-top:14px"><button type="button" class="btn red" id="save-people">Looks right, save the list</button></div>
+              </div>
+              <p class="status" role="status" id="people-status"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="paper step-card" id="step-draw">
+          <span class="num">2</span>
+          <h3>Scramble the names</h3>
+          <p>The system pairs everyone at random. Nobody gets themselves, and the pairs are locked. Each person only sees their own match after signing in.</p>
+          <div>
+            <p class="done-note" id="draw-done" hidden></p>
+            <div class="actions"><button type="button" class="btn red" id="draw">Scramble the names</button></div>
+            <p class="status" role="status" id="draw-status"></p>
+          </div>
+        </div>
+
+        <div class="paper step-card" id="step-event">
+          <span class="num">3</span>
+          <h3>Event details</h3>
+          <p>Shown on the home page and used in the messages.</p>
+          <form id="event-form">
+            <div class="fields">
+              <label>Gifts from<input class="input" id="ev-budget" placeholder="Rs. 2,500" maxlength="40"></label>
+              <label>Hand gifts to HR by<input class="input" id="ev-deadline" type="date"></label>
+              <label>Gift day<input class="input" id="ev-giftday" type="date"></label>
+            </div>
+            <div class="actions"><button class="btn ghost-dark" type="submit">Save details</button></div>
+            <p class="status" role="status" id="event-status"></p>
+          </form>
+        </div>
+
+        <div class="paper step-card" id="step-messages">
+          <span class="num">4</span>
+          <h3>Messages</h3>
+          <p>One button each, in this order. No email ever contains names or pairs.</p>
+          <div id="messages"></div>
+        </div>
+
+        <div class="paper step-card">
+          <span class="num">★</span>
+          <h3>Reveal day</h3>
+          <p>Shows every pair on the reveal screen and tells each person who their Santa was. Turn it on after all gifts are handed out.</p>
+          <div>
+            <div class="switch" id="reveal-switch"><span class="dot"></span><span id="reveal-state">Closed</span></div>
+            <div class="actions">
+              <button type="button" class="btn green" id="reveal-toggle">Open reveal day</button>
+              <a class="btn ghost-dark" href="/reveal.html" target="_blank" rel="noopener">Open reveal screen</a>
+              <a class="btn ghost-dark" href="/tv.html" target="_blank" rel="noopener">Open office TV</a>
+            </div>
+            <p class="status" role="status" id="reveal-status"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div style="height:48px"></div>
+</div>
+
+<dialog id="scanner" aria-label="QR scanner">
+  <video id="video" playsinline muted></video>
+  <div class="viewfinder" aria-hidden="true"></div>
+  <div class="scan-top">
+    <button type="button" class="icon-btn" id="scan-close" aria-label="Stop scanning"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="scan-bottom">
+    <p id="scan-title">Point at the QR on the gift tag</p>
+    <span id="scan-msg" style="color:#ddd"></span>
+  </div>
+</dialog>
+
+<dialog class="confirm" id="confirm">
+  <h3 id="confirm-title"></h3>
+  <p id="confirm-body"></p>
+  <form method="dialog" class="actions">
+    <button class="btn ghost-dark" value="no">Cancel</button>
+    <button class="btn red" value="yes" id="confirm-yes"></button>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const titleCase = (s) => String(s || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  let token = sessionStorage.getItem('hrToken');
+  let overview = null;
+  let refreshTimer = 0;
+
+  // ---------- API
+  async function api(path, body, method) {
+    const res = await fetch(path, {
+      method: method || (body === undefined ? 'GET' : 'POST'),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== '/api/hr/login') { signOut('Your session ended. Sign in again.'); throw new Error('Signed out'); }
+    if (!res.ok) { const e = new Error(data.error || 'Something went wrong. Try again.'); e.status = res.status; throw e; }
+    return data;
+  }
+  function ask(title, body, yes) {
+    const d = $('#confirm');
+    $('#confirm-title').textContent = title; $('#confirm-body').textContent = body; $('#confirm-yes').textContent = yes;
+    d.returnValue = ''; d.showModal();
+    return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue === 'yes'), { once: true }));
+  }
+
+  // ---------- session
+  function setToken(t) {
+    token = t; sessionStorage.setItem('hrToken', t);
+    clearInterval(refreshTimer);
+    refreshTimer = setInterval(async () => { try { setToken((await api('/api/hr/refresh', {})).token); } catch {} }, 10 * 60 * 1000);
+  }
+  function signOut(message) {
+    token = null; sessionStorage.removeItem('hrToken'); clearInterval(refreshTimer);
+    $('#desk').hidden = true; $('#signout').hidden = true; $('#signin').hidden = false;
+    $('#signin-status').textContent = message || '';
+  }
+  async function enter() {
+    $('#signin').hidden = true; $('#desk').hidden = false; $('#signout').hidden = false;
+    await load();
+  }
+  $('#signin-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#signin-status').textContent = 'Signing in…';
+    try {
+      const r = await api('/api/hr/login', { accessCode: $('#code').value });
+      $('#code').value = ''; $('#signin-status').textContent = '';
+      setToken(r.token); await enter();
+    } catch (err) { $('#signin-status').textContent = err.message; }
+  });
+  $('#signout').addEventListener('click', () => signOut('Signed out.'));
+
+  // ---------- tabs
+  const tabs = [...document.querySelectorAll('.tab')];
+  function selectTab(tab) {
+    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $('#' + t.getAttribute('aria-controls')).hidden = !on; });
+    sessionStorage.setItem('hrTab', tab.id);
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => selectTab(t));
+    t.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; selectTab(n); n.focus(); }
+    });
+  });
+  selectTab($('#' + (sessionStorage.getItem('hrTab') || 't-receive')) || tabs[0]);
+
+  // ---------- data
+  async function load() {
+    overview = await api('/api/hr/overview');
+    render();
+  }
+  function render() {
+    const p = overview.people, n = p.length || 1;
+    const gifted = p.filter((x) => x.status !== 'waiting').length, delivered = p.filter((x) => x.status === 'delivered').length, invited = p.filter((x) => x.signedIn).length;
+    $('#st-gifted').textContent = `${gifted}/${p.length}`; $('#mt-gifted').style.width = `${(gifted / n) * 100}%`;
+    $('#st-delivered').textContent = `${delivered}/${p.length}`; $('#mt-delivered').style.width = `${(delivered / n) * 100}%`;
+    $('#st-invited').textContent = `${invited}/${p.length}`; $('#mt-invited').style.width = `${(invited / n) * 100}%`;
+    $('#mail-warning').hidden = overview.emailConfigured;
+    renderSetup();
+    const open = Boolean(overview.revealDay);
+    $('#reveal-switch').classList.toggle('on', open);
+    $('#reveal-state').textContent = open ? `Open since ${timeOf(overview.revealDay)}` : 'Closed';
+    $('#reveal-toggle').textContent = open ? 'Close reveal day' : 'Open reveal day';
+    $('#reveal-toggle').className = open ? 'btn ghost-dark' : 'btn green';
+    renderPeople();
+  }
+
+  let filter = 'all';
+  const BADGE = { waiting: 'Waiting', gifted: 'With HR', delivered: 'Delivered' };
+  function renderPeople() {
+    const q = $('#search').value.trim().toLowerCase();
+    const rows = overview.people
+      .filter((x) => filter === 'all' || x.status === filter)
+      .filter((x) => !q || `${x.name} ${x.department}`.toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const list = $('#people');
+    list.replaceChildren(...rows.map((x) => {
+      const li = document.createElement('li');
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = x.name;
+      const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = `${titleCase(x.department) || 'No department'} · ${x.signedIn ? 'signed in' : 'not signed in yet'}`;
+      const badge = document.createElement('span'); badge.className = `badge ${x.status}`; badge.textContent = BADGE[x.status];
+      li.append(name, badge, sub); return li;
+    }));
+    if (!rows.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = overview.people.length ? 'Nobody matches.' : 'No people yet. Upload them in Setup.'; list.append(li); }
+  }
+  $('#search').addEventListener('input', renderPeople);
+  document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
+    filter = c.dataset.filter;
+    document.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', x === c));
+    renderPeople();
+  }));
+
+  // ---------- scanner: native BarcodeDetector when the browser has it, jsQR otherwise
+  const dialog = $('#scanner'), video = $('#video');
+  let stream = null, scanning = false, onCode = null;
+  const detector = 'BarcodeDetector' in window ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+  const frame = document.createElement('canvas'), fctx = frame.getContext('2d', { willReadFrequently: true });
+  async function openScanner(title, handler) {
+    onCode = handler;
+    $('#scan-title').textContent = title; $('#scan-msg').textContent = '';
+    dialog.showModal();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = stream; await video.play();
+      scanning = true; requestAnimationFrame(tick);
+    } catch (err) {
+      $('#scan-msg').textContent = window.isSecureContext ? 'Camera blocked. Allow camera access for this site and try again.' : 'The camera only works over https.';
+    }
+  }
+  function closeScanner() {
+    scanning = false;
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null; video.srcObject = null;
+    if (dialog.open) dialog.close();
+  }
+  async function tick() {
+    if (!scanning) return;
+    if (video.readyState >= 2) {
+      let text = null;
+      try {
+        if (detector) { const codes = await detector.detect(video); text = codes[0]?.rawValue || null; }
+        else {
+          const w = Math.min(video.videoWidth, 640), h = Math.round(video.videoHeight * (w / video.videoWidth));
+          frame.width = w; frame.height = h; fctx.drawImage(video, 0, 0, w, h);
+          text = jsQR(fctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data || null;
+        }
+      } catch {}
+      if (text && scanning) { closeScanner(); navigator.vibrate?.(60); onCode(text.trim()); return; }
+    }
+    setTimeout(() => requestAnimationFrame(tick), 120);
+  }
+  $('#scan-close').addEventListener('click', closeScanner);
+  dialog.addEventListener('cancel', closeScanner);
+
+  function card(target, { label, color = 'var(--green)', hand, big, text, buttons = [] }) {
+    const el = $(target); el.replaceChildren();
+    const add = (tag, cls, content, style) => { const n = document.createElement(tag); if (cls) n.className = cls; if (style) n.style.cssText = style; n.textContent = content; el.append(n); return n; };
+    add('p', 'label', label, `color:${color}`);
+    if (hand) add('p', 'hand', hand);
+    if (big) add('p', 'big', big);
+    if (text) add('p', '', text, 'margin:0 0 4px;line-height:1.5');
+    if (buttons.length) {
+      const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:16px';
+      buttons.forEach((b) => row.append(b)); el.append(row);
+    }
+  }
+  const button = (text, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn ${cls}`; b.textContent = text; b.addEventListener('click', fn); return b; };
+  const failed = (target, err) => card(target, { label: 'Not recorded', color: 'var(--red)', text: err.message, buttons: [button('Scan again', 'red', () => startScan(target === '#receive-result' ? 'receive' : 'handout'))] });
+
+  async function receive(code) {
+    card('#receive-result', { label: 'Checking…', text: 'Looking up this gift tag.' });
+    try {
+      const r = await api('/api/handover', { code });
+      await load();
+      const lit = overview.people.filter((x) => x.status !== 'waiting').length;
+      card('#receive-result', r.alreadyGifted
+        ? { label: 'Already received', color: '#9A6B12', big: 'Seen this one', text: 'This gift was scanned in before. Nothing changed.', buttons: [button('Scan next gift', 'red', () => startScan('receive'))] }
+        : { label: 'Received', hand: 'Under the tree it goes.', big: `Ornament ${lit} is lit`, text: `${lit} of ${overview.people.length} gifts are with HR.`, buttons: [button('Scan next gift', 'red', () => startScan('receive'))] });
+    } catch (err) { if (err.message !== 'Signed out') failed('#receive-result', err); }
+  }
+
+  async function handout(code) {
+    card('#handout-result', { label: 'Checking…', text: 'Looking up who this gift is for.' });
+    try {
+      const r = await api('/api/gift-distribution/preview', { code });
+      const who = r.participant, dept = titleCase(who.department);
+      if (r.alreadyDelivered) {
+        card('#handout-result', { label: 'Already handed out', color: '#9A6B12', big: who.name, text: `${dept ? dept + ' · ' : ''}Delivered at ${timeOf(r.deliveredAt)}.`, buttons: [button('Scan next gift', 'red', () => startScan('handout'))] });
+        return;
+      }
+      card('#handout-result', {
+        label: 'This gift is for', hand: dept, big: who.name, text: 'Hand it over, then confirm.',
+        buttons: [
+          button('Confirm delivered', 'green', async (e) => {
+            e.currentTarget.disabled = true;
+            try {
+              const c = await api('/api/gift-distribution/confirm', { code });
+              const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+              a.textContent = c.participant.name; b.textContent = timeOf(c.deliveredAt); li.append(a, b);
+              $('#handout-recent').prepend(li);
+              await load();
+              card('#handout-result', { label: 'Delivered', hand: 'The sleigh is on the office TV.', big: who.name, buttons: [button('Scan next gift', 'red', () => startScan('handout'))] });
+            } catch (err) { if (err.message !== 'Signed out') failed('#handout-result', err); }
+          }),
+          button('Cancel', 'ghost-dark', () => card('#handout-result', { label: 'Ready', text: 'The recipient’s name appears here after you scan.' })),
+        ],
+      });
+    } catch (err) { if (err.message !== 'Signed out') failed('#handout-result', err); }
+  }
+  function startScan(kind) {
+    openScanner(kind === 'receive' ? 'Scan the tag on the gift being dropped off' : 'Scan the tag on the gift to hand out', kind === 'receive' ? receive : handout);
+  }
+  document.querySelectorAll('[data-scan]').forEach((b) => b.addEventListener('click', () => startScan(b.dataset.scan)));
+
+  // ---------- setup: 1 upload, 2 scramble, 3 details, 4 messages
+  const fmtDate = (iso) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  function renderSetup() {
+    const drawn = Boolean(overview.version), count = overview.people.length;
+    $('#step-people').classList.toggle('done', count > 0);
+    $('#people-saved').hidden = count === 0;
+    $('#people-saved').textContent = drawn ? `${count} people. Locked, because the names are scrambled.` : `${count} people saved. Upload again to replace the list.`;
+    $('#people-editor').hidden = drawn;
+    $('#step-draw').classList.toggle('done', drawn);
+    $('#step-draw').classList.toggle('locked', count < 2 && !drawn);
+    $('#draw').hidden = drawn; $('#draw').disabled = count < 2;
+    $('#draw-done').hidden = !drawn;
+    if (drawn) $('#draw-done').textContent = `Scrambled on ${fmtDate(overview.drawnAt)}. Pairs are locked and hidden.`;
+    const e = overview.event;
+    $('#step-event').classList.toggle('done', Boolean(e.deadline && e.giftDay));
+    if (!$('#event-form').dataset.loaded) { $('#ev-budget').value = e.budget; $('#ev-deadline').value = e.deadline; $('#ev-giftday').value = e.giftDay; $('#event-form').dataset.loaded = '1'; }
+    $('#step-messages').classList.toggle('locked', !drawn);
+    renderMessages();
+  }
+
+  // Parse CSV or pasted Excel (tabs). Header row is optional; without one, columns are Name, Email, Department, Employee ID.
+  function parseTable(text) {
+    const first = text.split(/\r?\n/)[0] || '';
+    const sep = first.includes('\t') ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    const rows = []; let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+      else if (c === '"') quoted = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    row.push(cell); rows.push(row);
+    const clean = rows.map((r) => r.map((c) => c.replace(/^\uFEFF/, '').trim())).filter((r) => r.some(Boolean));
+    if (!clean.length) return [];
+    const head = clean[0].map((h) => h.toLowerCase());
+    const col = (re, fallback) => { const i = head.findIndex((h) => re.test(h)); return i >= 0 ? i : fallback; };
+    const hasHeader = head.some((h) => /e-?mail/.test(h));
+    const idx = hasHeader
+      ? { name: col(/name/, -1), email: col(/e-?mail/, -1), department: col(/dep|team/, -1), employeeId: col(/emp|staff|^id$|number|no\.?$/, -1) }
+      : { name: 0, email: 1, department: 2, employeeId: 3 };
+    return clean.slice(hasHeader ? 1 : 0).map((r) => ({
+      name: r[idx.name] || '', email: (r[idx.email] || '').toLowerCase(), department: r[idx.department] || '', employeeId: idx.employeeId >= 0 ? r[idx.employeeId] || '' : '',
+    }));
+  }
+  let checked = null;
+  function checkList() {
+    const rows = parseTable($('#paste').value);
+    const problems = [], bad = new Set(), emails = new Map(), ids = new Map();
+    rows.forEach((r, i) => {
+      const n = i + 1;
+      if (!r.name) { problems.push(`Row ${n}: name is missing`); bad.add(i); }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) { problems.push(`Row ${n}: email “${r.email}” looks wrong`); bad.add(i); }
+      else if (emails.has(r.email)) { problems.push(`Row ${n}: ${r.email} is also on row ${emails.get(r.email)}`); bad.add(i); }
+      else emails.set(r.email, n);
+      if (/@example\.com$/.test(r.email)) { problems.push(`Row ${n}: “${r.name}” is a sample row from the template. Delete it.`); bad.add(i); }
+      if (r.employeeId) { if (ids.has(r.employeeId)) { problems.push(`Row ${n}: employee ID ${r.employeeId} is also on row ${ids.get(r.employeeId)}`); bad.add(i); } else ids.set(r.employeeId, n); }
+    });
+    if (rows.length < 2) problems.push('Add at least two people.');
+    $('#preview-wrap').hidden = false;
+    $('#preview-summary').textContent = `${rows.length} people found · ${problems.length ? `${problems.length} problem${problems.length === 1 ? '' : 's'} to fix` : 'no problems'}`;
+    $('#problems').replaceChildren(...problems.slice(0, 12).map((p) => { const li = document.createElement('li'); li.textContent = p; return li; }));
+    $('#preview-rows').replaceChildren(...rows.slice(0, 300).map((r, i) => {
+      const tr = document.createElement('tr'); if (bad.has(i)) tr.className = 'bad';
+      [i + 1, r.name, r.email, r.department, r.employeeId].forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+      return tr;
+    }));
+    $('#save-people').disabled = problems.length > 0;
+    checked = problems.length ? null : rows;
+  }
+  $('#check').addEventListener('click', checkList);
+  $('#paste').addEventListener('input', () => { checked = null; $('#save-people').disabled = true; });
+  $('#csv-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    $('#csv-name').textContent = file.name;
+    $('#paste').value = await file.text();
+    checkList();
+  });
+  $('#save-people').addEventListener('click', async () => {
+    if (!checked) return;
+    $('#people-status').textContent = 'Saving…';
+    try {
+      const r = await api('/api/hr/participants', { people: checked }, 'PUT');
+      $('#people-status').textContent = `Saved ${r.saved} people. Next: scramble the names.`;
+      $('#preview-wrap').hidden = true; $('#paste').value = ''; $('#csv-name').textContent = 'or paste below';
+      await load();
+    } catch (err) { if (err.message !== 'Signed out') $('#people-status').textContent = err.message; }
+  });
+
+  $('#draw').addEventListener('click', async () => {
+    const n = overview.people.length;
+    if (!(await ask('Scramble the names?', `${n} people will be paired at random. This can’t be undone: the list and the pairs are locked, and nobody can see them.`, 'Scramble'))) return;
+    $('#draw-status').textContent = 'Scrambling…';
+    try { await api('/api/hr/draw', {}); $('#draw-status').textContent = 'Done. Next: event details, then send the invite.'; await load(); }
+    catch (err) { if (err.message !== 'Signed out') $('#draw-status').textContent = err.message; }
+  });
+
+  $('#event-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#event-status').textContent = 'Saving…';
+    try {
+      overview.event = await api('/api/hr/event', { budget: $('#ev-budget').value, deadline: $('#ev-deadline').value, giftDay: $('#ev-giftday').value }, 'PUT');
+      $('#event-status').textContent = 'Saved. The home page shows these now.'; renderSetup();
+    } catch (err) { if (err.message !== 'Signed out') $('#event-status').textContent = err.message; }
+  });
+
+  const MESSAGES = [
+    { kind: 'invite', title: 'Invite', text: 'Secret Santa is open: write to Santa to find your match.', only: 'Only people who haven’t signed in yet' },
+    { kind: 'deadline', title: 'Deadline reminder', text: 'Gifts are due by the deadline you set.', only: 'Only Santas whose gift HR hasn’t received', needs: 'deadline' },
+    { kind: 'giftDay', title: 'Gift day', text: 'Today’s the day: open your gift and guess your Santa.' },
+    { kind: 'wrapUp', title: 'Thank you & wrap-up', text: 'Thanks for taking part. Don’t forget to thank your Santa.', only: 'Only people who haven’t sent their thank-you' },
+  ];
+  function renderMessages() {
+    const box = $('#messages'), drawn = Boolean(overview.version);
+    box.replaceChildren(...MESSAGES.map((m) => {
+      const row = document.createElement('div'); row.className = 'msg';
+      const sent = overview.messages[m.kind];
+      const missing = m.needs && !overview.event[m.needs];
+      row.innerHTML = `<h4></h4><p></p><p class="when"></p><div class="actions"><button type="button" class="btn red">Send</button></div>`;
+      row.querySelector('h4').textContent = m.title;
+      row.querySelector('p').textContent = missing ? 'Set the deadline in step 3 first.' : m.text;
+      row.querySelector('.when').textContent = sent ? `Sent to ${sent.sent} · last on ${fmtDate(sent.at)}` : '';
+      if (m.only) {
+        const label = document.createElement('label'); label.className = 'only';
+        label.innerHTML = `<input type="checkbox" ${sent ? 'checked' : ''}> <span></span>`;
+        label.querySelector('span').textContent = m.only;
+        row.insertBefore(label, row.querySelector('.when'));
+      }
+      const btn = row.querySelector('button');
+      btn.disabled = !drawn || missing;
+      btn.textContent = sent ? 'Send again' : 'Send';
+      btn.addEventListener('click', async () => {
+        const onlyPending = Boolean(row.querySelector('.only input')?.checked);
+        if (!(await ask(`Send “${m.title}”?`, onlyPending ? `${m.only}.` : `Everyone on the list (${overview.people.length} people) gets this email.`, 'Send'))) return;
+        btn.disabled = true; btn.textContent = 'Sending…';
+        try {
+          const r = await api('/api/hr/message', { kind: m.kind, onlyPending });
+          await load();
+          $('#people-status').textContent = '';
+          if (!r.emailConfigured) $('#mail-warning').hidden = false;
+        } catch (err) { if (err.message !== 'Signed out') { btn.textContent = 'Send'; btn.disabled = false; alertRow(row, err.message); } }
+      });
+      return row;
+    }));
+  }
+  const alertRow = (row, text) => { row.querySelector('.when').textContent = text; row.querySelector('.when').style.color = 'var(--red)'; };
+
+  $('#reveal-toggle').addEventListener('click', async () => {
+    const open = !overview.revealDay;
+    if (open && !(await ask('Open reveal day?', 'Every pair shows on the reveal screen, and everyone sees who their Santa was. Guessing ends.', 'Open reveal day'))) return;
+    $('#reveal-status').textContent = '';
+    try { overview.revealDay = (await api('/api/hr/reveal-day', { open })).revealDay; render(); }
+    catch (err) { if (err.message !== 'Signed out') $('#reveal-status').textContent = err.message; }
+  });
+
+  // ---------- start
+  if (token) {
+    setToken(token);
+    enter().catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>

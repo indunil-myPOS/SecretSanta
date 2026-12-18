@@ -1,0 +1,159 @@
+// End-to-end check: starts its own server on a throwaway database with four fake people, plays a whole
+// Secret Santa through, then deletes everything. No real emails: without SMTP the server logs codes instead.
+// Run: npm test
+const assert = require("assert/strict");
+const { spawn } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "santa-test-"));
+const port = 40000 + crypto.randomInt(20000);
+const BASE = `http://127.0.0.1:${port}`;
+const hrCode = `test-${crypto.randomBytes(12).toString("hex")}`;
+const log = [];
+const server = spawn(process.execPath, [path.join(__dirname, "..", "index.js")], {
+  env: { ...process.env, PORT: String(port), SANTA_DB: path.join(dir, "santa.db"), HR_ACCESS_CODE: hrCode, SMTP_USER: "", SMTP_PASS: "", NODE_ENV: "" },
+});
+server.stdout.on("data", (d) => log.push(...String(d).split("\n")));
+server.stderr.on("data", (d) => log.push(...String(d).split("\n")));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function call(method, url, { body, cookie, hr, raw } = {}) {
+  const headers = {};
+  if (body !== undefined && !raw) headers["Content-Type"] = "application/json";
+  if (cookie) headers.Cookie = cookie;
+  if (hr) headers.Authorization = `Bearer ${hr}`;
+  const res = await fetch(BASE + url, { method, headers, body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+  return { status: res.status, body: await res.json().catch(() => null), cookies: res.headers.getSetCookie() };
+}
+async function codeFor(email) {
+  for (let i = 0; i < 50; i++) {
+    const line = [...log].reverse().find((l) => l.includes(`to=${email} `) && l.includes("code="));
+    if (line) return line.match(/code=(\d{6})/)[1];
+    await sleep(50);
+  }
+  throw new Error(`no code logged for ${email}`);
+}
+async function signIn(email) {
+  log.length = 0;
+  assert.equal((await call("POST", "/api/auth/request", { body: { email } })).status, 200);
+  const res = await call("POST", "/api/auth/verify", { body: { email, code: await codeFor(email) } });
+  assert.equal(res.status, 200, `sign in ${email}`);
+  return res.cookies.find((c) => c.startsWith("santa_session=")).split(";")[0];
+}
+
+(async () => {
+  for (let i = 0; i < 100 && !log.some((l) => l.includes("listening")); i++) await sleep(100);
+
+  // --- HR: upload, validate, event details
+  const hr = (await call("POST", "/api/hr/login", { body: { accessCode: hrCode } })).body.token;
+  assert.ok(hr, "HR login");
+  const people = [
+    { name: "Tester One", email: "one@example.invalid", department: "Support", employeeId: "E1" },
+    { name: "Tester Two", email: "two@example.invalid", department: "Sales", employeeId: "E2" },
+    { name: "Tester Three", email: "three@example.invalid", department: "Support", employeeId: "E3" },
+    { name: "Tester Four", email: "FOUR@example.invalid", department: "Finance" }, // no employee ID: email becomes the ID
+  ];
+  const bad = await call("PUT", "/api/hr/participants", { hr, body: { people: [...people, { name: "Dup", email: "one@example.invalid" }] } });
+  assert.equal(bad.status, 400, "duplicate email rejected");
+  assert.match(bad.body.error, /listed twice/);
+  assert.equal((await call("PUT", "/api/hr/participants", { body: { people } })).status, 401, "upload needs HR");
+  assert.equal((await call("PUT", "/api/hr/participants", { hr, body: { people } })).body.saved, 4);
+  await call("PUT", "/api/hr/event", { hr, body: { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay: "2026-12-23" } });
+  assert.deepEqual((await call("GET", "/api/event")).body, { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay: "2026-12-23", drawn: false });
+
+  // --- Sign-in with a code; nothing personal in any public route
+  log.length = 0;
+  assert.deepEqual((await call("POST", "/api/auth/request", { body: { email: "stranger@example.invalid" } })).body, { sent: true }, "unknown email gets the same answer");
+  await sleep(100);
+  assert.ok(!log.some((l) => l.includes("stranger")), "no code for strangers");
+  assert.equal((await call("POST", "/api/auth/request", { body: { email: "one@example.invalid" } })).status, 200);
+  const code1 = await codeFor("one@example.invalid");
+  const wrong = await call("POST", "/api/auth/verify", { body: { email: "one@example.invalid", code: code1 === "000000" ? "111111" : "000000" } });
+  assert.equal(wrong.status, 400, "wrong code rejected");
+  const ok = await call("POST", "/api/auth/verify", { body: { email: "ONE@example.invalid", code: code1 } });
+  assert.equal(ok.status, 200, "right code accepted, email case ignored");
+  assert.equal((await call("POST", "/api/auth/verify", { body: { email: "one@example.invalid", code: code1 } })).status, 400, "code works once");
+  const c1 = ok.cookies.find((c) => c.startsWith("santa_session=")).split(";")[0];
+  assert.match(ok.cookies.join(), /HttpOnly/i);
+  let me1 = (await call("GET", "/api/me", { cookie: c1 })).body;
+  assert.equal(me1.me.name, "Tester One");
+  assert.equal(me1.match, null, "no match before the scramble");
+  assert.equal((await call("GET", "/api/me")).status, 401, "signed out sees nothing");
+  assert.equal((await call("PUT", "/api/me/wishlist", { cookie: c1, raw: "love1=x" })).status, 415, "writes must be JSON");
+  await call("PUT", "/api/me/wishlist", { cookie: c1, body: { love1: "Coffee", love2: "", no: "Candles" } });
+  for (const url of ["/santas.json", "/dis/261214153548488.json", "/data/santa.db"]) assert.equal((await call("GET", url)).status, 404, `${url} not served`);
+
+  // --- Scramble: once, then locked
+  assert.equal((await call("POST", "/api/hr/draw", { hr, body: {} })).status, 200);
+  assert.equal((await call("POST", "/api/hr/draw", { hr, body: {} })).status, 409, "scramble only once");
+  assert.equal((await call("PUT", "/api/hr/participants", { hr, body: { people } })).status, 409, "list locked after scramble");
+  const overview = (await call("GET", "/api/hr/overview", { hr })).body;
+  assert.equal(overview.people.length, 4);
+  assert.ok(!JSON.stringify(overview).includes("SANTA-"), "HR overview has no pairs or tags");
+
+  const cookies = { E1: c1, E2: await signIn("two@example.invalid"), E3: await signIn("three@example.invalid"), "four@example.invalid": await signIn("four@example.invalid") };
+  const view = {};
+  for (const [id, cookie] of Object.entries(cookies)) view[id] = (await call("GET", "/api/me", { cookie })).body;
+  const names = Object.values(view).map((v) => v.match.name).sort();
+  assert.deepEqual(names, people.map((p) => p.name).sort(), "everyone gives and gets exactly once");
+  assert.ok(Object.values(view).every((v) => v.match.name !== v.me.name), "nobody draws themselves");
+  const santaOfOne = Object.keys(view).find((id) => view[id].match.name === "Tester One");
+  assert.equal(view[santaOfOne].match.wishlist.love1, "Coffee", "Santa sees their match's wishlist");
+  assert.match(view[santaOfOne].tagCode, /^SANTA-[A-Z0-9]{10}$/);
+
+  // --- Messages: deadline reminder only to Santas without a handed-in gift
+  assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "deadline", onlyPending: true } })).body.sent, 4);
+  await call("POST", "/api/handover", { hr, body: { code: view[santaOfOne].tagCode.toLowerCase() } });
+  assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "deadline", onlyPending: true } })).body.sent, 3, "reminder skips Santas who handed in");
+  assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "nope" } })).status, 400);
+  const preview = (await call("POST", "/api/gift-distribution/preview", { hr, body: { code: view[santaOfOne].tagCode } })).body;
+  assert.equal(preview.participant.name, "Tester One", "HR sees who a scanned gift is for");
+  await call("POST", "/api/gift-distribution/confirm", { hr, body: { code: view[santaOfOne].tagCode } });
+
+  // --- Receiver: guess, thank; Santa: read the note and reveal
+  const notSanta = Object.keys(view).find((id) => id !== santaOfOne && id !== "E1");
+  const peopleList = (await call("GET", "/api/people", { cookie: c1 })).body;
+  const idOf = (name) => peopleList.find((p) => p.name === name).id;
+  me1 = (await call("POST", "/api/me/guess", { cookie: c1, body: { id: idOf(view[notSanta].me.name) } })).body;
+  assert.equal(me1.guess.left, 2);
+  assert.equal(me1.santa, null, "Santa stays hidden after a wrong guess");
+  me1 = (await call("POST", "/api/me/guess", { cookie: c1, body: { id: idOf(view[santaOfOne].me.name) } })).body;
+  assert.equal(me1.santa.name, view[santaOfOne].me.name, "right guess shows the Santa");
+  assert.deepEqual(me1.leaderboard, [{ name: "Tester One", tries: 2 }]);
+  log.length = 0;
+  await call("POST", "/api/me/thanks", { cookie: c1, body: { note: "Thank you!", sticker: "tree" } });
+  await sleep(100);
+  assert.ok(log.some((l) => l.includes("A note is waiting") && !l.includes("Tester")), "thank-you email has no names");
+  const santaView = (await call("GET", "/api/me", { cookie: cookies[santaOfOne] })).body;
+  assert.equal(santaView.thanksReceived.note, "Thank you!");
+  assert.equal((await call("POST", "/api/me/reveal", { cookie: cookies[santaOfOne], body: {} })).body.thanksReceived.revealed, true);
+  assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "wrapUp", onlyPending: true } })).body.sent, 3, "wrap-up skips people who already said thanks");
+
+  // --- Screens
+  const tv = (await call("GET", "/api/tv")).body;
+  assert.deepEqual([tv.total, tv.gifted, tv.delivered], [4, 1, 1]);
+  assert.deepEqual((await call("GET", "/api/reveal")).body, { open: false });
+  await call("POST", "/api/hr/reveal-day", { hr, body: { open: true } });
+  const reveal = (await call("GET", "/api/reveal")).body;
+  assert.equal(reveal.pairs.length, 4);
+  assert.equal(reveal.pairs.find((p) => p.receiver.name === "Tester One").guessed, true);
+  assert.notEqual((await call("GET", "/api/me", { cookie: cookies[notSanta] })).body.santa, null, "reveal day shows everyone their Santa");
+
+  // --- Sign out
+  await call("POST", "/api/auth/logout", { cookie: c1, body: {} });
+  assert.equal((await call("GET", "/api/me", { cookie: c1 })).status, 401, "signed out");
+
+  console.log("smoke test passed");
+})()
+  .catch((error) => {
+    console.error("smoke test FAILED:", error.message);
+    console.error(log.filter(Boolean).slice(-15).join("\n"));
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    server.kill();
+    setTimeout(() => fs.rmSync(dir, { recursive: true, force: true }), 300);
+  });

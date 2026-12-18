@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa 2026 · Office TV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gloock&family=Hanken+Grotesk:wght@400;500;600;700&family=Gochi+Hand&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<style>
+:root{--night:#0A1626;--cream:#F4EBDA;--gold:#DDB257;--red:#A8231C;--muted:#C9D3DE}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--cream);font-family:'Hanken Grotesk',system-ui,sans-serif}
+[hidden]{display:none!important}
+#scene{position:fixed;inset:0;width:100%;height:100%}
+.panel{position:fixed;padding:2.2vw 2.4vw;border-radius:1.4vw;background:rgba(10,22,38,.72);border:1px solid rgba(244,235,218,.14)}
+.label{margin:0;font-size:max(13px,1vw);font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+#count{left:4vw;top:5vh;width:30vw;background:none;border:0;padding:0}
+#count .big{margin:.6vh 0 0;font-family:Gloock,serif;font-size:9vw;line-height:.9;text-shadow:0 2px 30px rgba(10,22,38,.8)}
+#count .big span{font-size:3.6vw;color:var(--muted)}
+#count p{font-size:max(15px,1.35vw);line-height:1.45;color:var(--muted);margin:1vh 0 0}
+.bar{margin-top:2vh;height:1vh;border-radius:999px;background:rgba(244,235,218,.18);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:999px;background:var(--gold);transition:width 1s}
+#race{right:4vw;top:5vh;width:28vw}
+#race ol{list-style:none;margin:1.6vh 0 0;padding:0;display:flex;flex-direction:column;gap:1.4vh;font-size:max(14px,1.25vw)}
+#race li div:first-child{display:flex;justify-content:space-between;margin-bottom:.6vh}
+#race .bar{margin:0;height:.7vh}
+#race .done i{background:#6FC08F}
+#ticker{left:4vw;right:4vw;bottom:4vh;display:flex;align-items:center;gap:1.2vw;padding:1.6vh 1.6vw}
+#ticker .tag{padding:.6vh .8vw;border-radius:.6vw;background:var(--red);font-size:max(12px,.95vw);font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+#ticker .msg{font-size:max(15px,1.45vw)}
+#ticker .ago{margin-left:auto;color:var(--muted);font-size:max(13px,1.1vw)}
+#landed{position:fixed;left:56vw;right:4vw;top:26vh;text-align:right;text-shadow:0 2px 30px rgba(10,22,38,.95);transition:opacity .6s}
+#landed .hand{margin:0;font-family:'Gochi Hand',cursive;font-size:2.8vw;color:var(--gold)}
+#landed h1{margin:.6vh 0 0;font-family:Gloock,serif;font-weight:400;font-size:5.6vw;line-height:.95;text-wrap:balance}
+#landed p{margin:1.4vh 0 0;font-size:1.6vw;color:var(--muted)}
+body.landing #count,body.landing #race{opacity:0}
+#count,#race{transition:opacity .6s}
+@media (prefers-reduced-motion:reduce){.bar i,#landed,#count,#race{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<section class="panel" id="count" aria-live="polite">
+  <p class="label">Under the tree</p>
+  <p class="big"><b id="gifted">0</b><span> of <span id="total">0</span></span></p>
+  <p id="count-sub">Every gift HR receives lights up an ornament.</p>
+  <div class="bar"><i id="gifted-bar" style="width:0"></i></div>
+</section>
+
+<section class="panel" id="race" aria-label="Department race">
+  <p class="label">Department race</p>
+  <ol id="departments"></ol>
+</section>
+
+<section id="landed" hidden aria-live="assertive">
+  <p class="hand">A gift just landed for</p>
+  <h1 id="landed-name"></h1>
+  <p id="landed-sub"></p>
+</section>
+
+<div class="panel" id="ticker">
+  <span class="tag">Just in</span>
+  <span class="msg" id="ticker-msg">Waiting for the first gift…</span>
+  <span class="ago" id="ticker-ago"></span>
+</div>
+
+<script type="module">
+import { createScene } from './scene.js';
+const $ = (s) => document.querySelector(s);
+const world = createScene($('#scene'), { mode: 'tv' });
+const titleCase = (s) => String(s || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+const ago = (iso) => {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+};
+
+let lastDelivery = null, landingTimer = 0, stats = null;
+
+function showLanding(d) {
+  $('#landed-name').textContent = d.name;
+  $('#landed-sub').textContent = `${d.department ? titleCase(d.department) + ' · ' : ''}Who sent it? Only Santa knows.`;
+  $('#landed').hidden = false;
+  document.body.classList.add('landing');
+  world.flyBy();
+  clearTimeout(landingTimer);
+  landingTimer = setTimeout(() => { $('#landed').hidden = true; document.body.classList.remove('landing'); }, 12000);
+}
+
+function render() {
+  const s = stats;
+  world.setOrnaments(s.total, s.gifted);
+  $('#gifted').textContent = s.gifted;
+  $('#total').textContent = s.total;
+  const left = s.total - s.gifted;
+  $('#count-sub').textContent = left > 0 ? `Every gift HR receives lights up an ornament. ${left} Santa${left === 1 ? '' : 's'} still to go.` : 'Every gift is under the tree!';
+  $('#gifted-bar').style.width = s.total ? `${(s.gifted / s.total) * 100}%` : '0';
+  $('#departments').replaceChildren(...s.departments.slice(0, 6).map((d) => {
+    const li = document.createElement('li'), head = document.createElement('div'), name = document.createElement('b'), n = document.createElement('span'), bar = document.createElement('div'), fill = document.createElement('i');
+    name.textContent = titleCase(d.name); n.textContent = `${d.gifted} / ${d.total}${d.gifted === d.total ? ' · done' : ''}`;
+    head.append(name, n); bar.className = 'bar' + (d.gifted === d.total ? ' done' : ''); fill.style.width = `${(d.gifted / d.total) * 100}%`; bar.append(fill);
+    li.append(head, bar); return li;
+  }));
+  if (s.lastGifted) {
+    $('#ticker-msg').textContent = s.lastGifted.department ? `A gift for someone in ${titleCase(s.lastGifted.department)} just landed under the tree` : 'A new gift just landed under the tree';
+    $('#ticker-ago').textContent = ago(s.lastGifted.at);
+  }
+}
+
+async function poll() {
+  try {
+    const res = await fetch('/api/tv', { cache: 'no-store' });
+    if (res.ok) {
+      stats = await res.json();
+      const newest = stats.recent[0];
+      if (newest && lastDelivery !== null && newest.at !== lastDelivery) showLanding(newest);
+      lastDelivery = newest ? newest.at : '';
+      render();
+    }
+  } catch { /* keep showing the last good state */ }
+  setTimeout(poll, 5000);
+}
+poll();
+</script>
+</body>
+</html>

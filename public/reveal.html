@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Secret Santa 2026 · Reveal day</title>
+<link rel="icon" href="favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gloock&family=Hanken+Grotesk:wght@400;500;600;700&family=Gochi+Hand&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<style>
+:root{--night:#0A1626;--cream:#F4EBDA;--paper:#FBF6EC;--ink:#1E2430;--red:#A8231C;--gold:#DDB257;--green:#2E7A50;--muted:#C9D3DE;--muted2:#AEB9C7;--line:rgba(244,235,218,.12);
+  --display:Gloock,Georgia,serif;--hand:'Gochi Hand',cursive}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--night);color:var(--cream);font-family:'Hanken Grotesk',system-ui,sans-serif}
+#scene{position:fixed;inset:0;width:100%;height:100%}
+.scrim{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(6,16,31,.55),rgba(6,16,31,.2) 40%,rgba(6,16,31,.75))}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+header{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:20px 32px}
+.brand{font-family:var(--display);font-size:20px;display:flex;align-items:center;gap:10px;color:var(--cream);text-decoration:none}
+main{position:relative;z-index:1;max-width:1160px;margin:0 auto;padding:0 32px 64px}
+.hand{font-family:var(--hand)}
+h1,h2{font-family:var(--display);font-weight:400;margin:0}
+.hero{min-height:72vh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;max-width:720px}
+.hero h1{font-size:clamp(46px,8vw,104px);line-height:.95;text-wrap:balance}
+.hero h1 em{font-style:normal;color:var(--gold)}
+.hero p{font-size:18px;line-height:1.55;color:#D7E0EA;max-width:520px;margin:20px 0 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:0 24px;border:0;border-radius:14px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;text-decoration:none;transition:transform .15s cubic-bezier(.2,.8,.2,1)}
+.btn:active{transform:scale(.97)}
+.btn.red{background:var(--red);color:#fff;box-shadow:0 10px 30px -10px rgba(168,35,28,.8)}
+.btn.ghost{background:rgba(10,22,38,.4);color:var(--cream);border:1.5px solid rgba(244,235,218,.4)}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+
+.section{padding:56px 0 0}
+.section-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px;margin-bottom:22px}
+.section-head h2{font-size:clamp(34px,5vw,54px);line-height:1}
+.search{flex:0 1 340px;height:52px;border-radius:12px;border:1.5px solid rgba(244,235,218,.3);background:rgba(10,22,38,.75);color:var(--cream);font:inherit;font-size:16px;padding:0 16px}
+.grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.pair{background:var(--paper);color:var(--ink);border-radius:8px 8px 18px 18px;padding:18px 20px;box-shadow:0 20px 34px -22px rgba(0,0,0,.85)}
+.pair:nth-child(3n+1){transform:rotate(-.8deg)}.pair:nth-child(3n+2){transform:rotate(.6deg)}
+.pair .who{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--red);margin:0}
+.pair .name{font-family:var(--display);font-size:26px;line-height:1.05;margin:4px 0 2px}
+.pair .dept{font-size:13px;color:#6A5E52;margin:0}
+.pair .arrow{font-family:var(--hand);font-size:20px;color:var(--green);margin:10px 0 6px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.tag{font-size:12px;font-weight:700;padding:5px 9px;border-radius:999px;background:#EFE5D2;color:#5A4A3A}
+.tag.gold{background:#F3DFA9;color:#6B4C08}
+.empty{color:var(--muted);padding:20px 0}
+
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:end}
+.step{text-align:center;padding:22px 14px;border-radius:18px 18px 6px 6px;background:rgba(10,22,38,.72);border:1px solid var(--line)}
+.step b{display:block;font-family:var(--display);font-weight:400;font-size:44px;color:var(--gold);line-height:1}
+.step .n{font-size:18px;font-weight:700;margin-top:10px}
+.step .t{font-size:14px;color:var(--muted);margin-top:4px}
+.step.first{padding-top:44px;border-color:rgba(221,178,87,.5)}
+.board{list-style:none;margin:18px 0 0;padding:0}
+.board li{display:flex;justify-content:space-between;padding:12px 2px;border-bottom:1px solid var(--line)}
+
+/* slideshow */
+#show{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:var(--cream)}
+#show::backdrop{background:rgba(6,16,31,.35)}
+body.showing main,body.showing header{visibility:hidden}
+.show-in{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+.show-in .for{font-size:clamp(18px,2.2vw,26px);color:var(--muted);margin:0}
+.show-in .receiver{font-family:var(--display);font-size:clamp(40px,7vw,96px);line-height:1;margin:8px 0 0}
+.show-in .was{font-family:var(--hand);font-size:clamp(26px,3.4vw,44px);color:var(--gold);margin:4vh 0 0}
+.show-in .santa{font-family:var(--display);font-size:clamp(46px,9vw,128px);line-height:1;margin:6px 0 0;opacity:0;transform:translateY(24px) scale(.96);transition:opacity .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1)}
+.show-in .santa.on{opacity:1;transform:none}
+.show-in .dept{color:var(--muted2);margin:10px 0 0;font-size:clamp(15px,1.6vw,20px);opacity:0;transition:opacity .7s .2s}
+.show-in .santa.on+.dept{opacity:1}
+.show-bar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:center;gap:10px;padding:20px}
+.show-bar .count{min-width:90px;text-align:center;color:var(--muted)}
+.icon-btn{width:52px;height:52px;border-radius:50%;border:0;background:rgba(10,22,38,.65);color:var(--cream);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.show-close{position:absolute;top:18px;left:18px}
+
+@media (max-width:760px){
+  header{padding:16px 18px}
+  main{padding:0 18px 48px}
+  .hero{min-height:64vh}
+  .ctas .btn{flex:1 1 100%}
+  .search{flex:1 1 100%}
+  .podium{grid-template-columns:1fr;gap:10px}
+  .step,.step.first{padding:16px}
+  .step b{font-size:32px}
+}
+@media (prefers-reduced-motion:reduce){.show-in .santa,.show-in .dept,.btn{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="scrim" aria-hidden="true"></div>
+<header>
+  <a class="brand" href="/">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DDB257" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/><circle cx="12" cy="12" r="2.5" fill="#DDB257"/></svg>
+    Secret Santa 2026
+  </a>
+</header>
+
+<main>
+  <section class="hero" id="closed">
+    <p class="hand" style="font-size:28px;color:var(--gold);margin:0 0 10px">Shh, not yet</p>
+    <h1>Reveal day is <em>coming</em>.</h1>
+    <p>Once every gift is handed out, HR opens the reveal and every Santa is unmasked right here. This page updates by itself.</p>
+  </section>
+
+  <div id="open" hidden>
+    <section class="hero">
+      <p class="hand" style="font-size:28px;color:var(--gold);margin:0 0 10px">The masks come off</p>
+      <h1>Who was whose <em>Santa</em>?</h1>
+      <p id="open-sub"></p>
+      <div class="ctas">
+        <button type="button" class="btn red" id="start-show">Start the reveal</button>
+        <a class="btn ghost" href="#all">See every pair</a>
+      </div>
+    </section>
+
+    <section class="section" id="guessers-wrap" hidden>
+      <div class="section-head"><h2>Best guessers</h2><p class="hand" style="font-size:22px;color:var(--gold);margin:0">Found their Santa in the fewest tries</p></div>
+      <div class="podium" id="podium"></div>
+      <ol class="board" id="board" start="4"></ol>
+    </section>
+
+    <section class="section" id="all">
+      <div class="section-head">
+        <h2>Every pair</h2>
+        <input class="search" id="search" type="search" placeholder="Find your name" aria-label="Find a name">
+      </div>
+      <ul class="grid" id="pairs"></ul>
+    </section>
+  </div>
+</main>
+
+<dialog id="show" aria-label="Reveal slideshow">
+  <button type="button" class="icon-btn show-close" id="show-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="show-in" aria-live="polite">
+    <p class="for">The Secret Santa for</p>
+    <p class="receiver" id="s-receiver"></p>
+    <p class="was">was…</p>
+    <p class="santa" id="s-santa"></p>
+    <p class="dept" id="s-dept"></p>
+  </div>
+  <div class="show-bar">
+    <button type="button" class="icon-btn" id="s-prev" aria-label="Previous"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span class="count" id="s-count"></span>
+    <button type="button" class="icon-btn" id="s-play" aria-label="Pause"><svg id="s-play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button type="button" class="icon-btn" id="s-next" aria-label="Next"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</dialog>
+
+<script type="module">
+import { createScene, reduceMotion } from './scene.js';
+const $ = (s) => document.querySelector(s);
+const world = createScene($('#scene'));
+const titleCase = (s) => String(s || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+let data = null;
+
+// ---------- pairs grid
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function renderPairs() {
+  const q = $('#search').value.trim().toLowerCase();
+  const rows = data.pairs.filter((p) => !q || `${p.santa.name} ${p.receiver.name}`.toLowerCase().includes(q));
+  $('#pairs').replaceChildren(...rows.map((p) => {
+    const li = el('li', 'pair');
+    li.append(el('p', 'who', 'Santa'), el('p', 'name', p.santa.name), el('p', 'dept', titleCase(p.santa.department)),
+      el('p', 'arrow', 'gave a gift to'), el('p', 'name', p.receiver.name), el('p', 'dept', titleCase(p.receiver.department)));
+    const tags = el('div', 'tags');
+    if (p.guessed) tags.append(el('span', 'tag gold', 'Guessed it'));
+    if (p.revealedEarly) tags.append(el('span', 'tag', 'Revealed early'));
+    if (tags.children.length) li.append(tags);
+    return li;
+  }));
+  if (!rows.length) $('#pairs').append(el('li', 'empty', 'Nobody by that name.'));
+}
+$('#search').addEventListener('input', renderPairs);
+
+function renderGuessers() {
+  const lb = data.leaderboard;
+  $('#guessers-wrap').hidden = lb.length === 0;
+  const tries = (t) => (t === 1 ? 'first try' : `${t} tries`);
+  const order = [1, 0, 2].filter((i) => lb[i]); // 2nd, 1st, 3rd so the winner stands in the middle
+  $('#podium').replaceChildren(...order.map((i) => {
+    const d = el('div', `step${i === 0 ? ' first' : ''}`);
+    d.append(el('b', '', String(i + 1)), el('div', 'n', lb[i].name), el('div', 't', tries(lb[i].tries)));
+    return d;
+  }));
+  $('#board').replaceChildren(...lb.slice(3).map((r) => { const li = el('li'); li.append(el('span', '', r.name), el('span', '', tries(r.tries))); return li; }));
+}
+
+// ---------- slideshow: receiver first, then the Santa drops in
+const show = $('#show');
+let order = [], at = 0, playing = true, timers = [];
+const clear = () => { timers.forEach(clearTimeout); timers = []; };
+function slide(i) {
+  clear();
+  at = (i + order.length) % order.length;
+  const p = order[at];
+  $('#s-receiver').textContent = p.receiver.name;
+  $('#s-santa').textContent = p.santa.name;
+  $('#s-dept').textContent = titleCase(p.santa.department);
+  $('#s-santa').classList.remove('on');
+  $('#s-count').textContent = `${at + 1} of ${order.length}`;
+  timers.push(setTimeout(() => { $('#s-santa').classList.add('on'); }, reduceMotion.matches ? 0 : 2200));
+  if (playing) timers.push(setTimeout(() => slide(at + 1), 7000));
+}
+function setPlaying(on) {
+  playing = on;
+  $('#s-play').setAttribute('aria-label', on ? 'Pause' : 'Play');
+  $('#s-play-icon').innerHTML = on ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5l11 7-11 7z"/>';
+  if (on) slide(at + 1); else { clear(); $('#s-santa').classList.add('on'); }
+}
+$('#start-show').addEventListener('click', () => {
+  order = [...data.pairs].sort(() => Math.random() - 0.5);
+  playing = true; document.body.classList.add('showing'); show.showModal(); slide(0);
+});
+$('#s-next').addEventListener('click', () => slide(at + 1));
+$('#s-prev').addEventListener('click', () => slide(at - 1));
+$('#s-play').addEventListener('click', () => setPlaying(!playing));
+$('#show-close').addEventListener('click', () => show.close());
+show.addEventListener('close', () => { clear(); document.body.classList.remove('showing'); });
+show.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') slide(at + 1); if (e.key === 'ArrowLeft') slide(at - 1); if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); } });
+
+// ---------- poll until HR opens reveal day
+async function poll() {
+  try {
+    const r = await (await fetch('/api/reveal', { cache: 'no-store' })).json();
+    const wasOpen = Boolean(data?.open);
+    data = r;
+    $('#closed').hidden = r.open; $('#open').hidden = !r.open;
+    if (r.open) {
+      const guessed = r.pairs.filter((p) => p.guessed).length;
+      $('#open-sub').textContent = `${r.pairs.length} Santas, ${r.pairs.length} gifts. ${guessed} ${guessed === 1 ? 'person' : 'people'} guessed their Santa right.`;
+      if (!wasOpen) { renderPairs(); renderGuessers(); }
+      return; // the reveal doesn't change once open; no more polling
+    }
+  } catch { /* keep trying */ }
+  setTimeout(poll, 10000);
+}
+poll();
+</script>
+</body>
+</html>
