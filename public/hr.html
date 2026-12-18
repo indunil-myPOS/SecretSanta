@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gloock&family=Hanken+Grotesk:wght@400;500;600;700&family=Gochi+Hand&display=swap" rel="stylesheet">
 <script src="qrcode-reader-master/js/jsQR/jsQR.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs@gh-pages/qrcode.min.js"></script>
 <style>
 :root{--night:#0A1626;--night2:#0F1F35;--cream:#F4EBDA;--paper:#FBF6EC;--ink:#1E2430;--red:#A8231C;--gold:#DDB257;--pine:#163F31;--green:#2E7A50;--muted:#C9D3DE;--muted2:#AEB9C7;--line:rgba(244,235,218,.12);
   --display:Gloock,Georgia,serif;--hand:'Gochi Hand',cursive}
@@ -158,6 +159,20 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
   .result{min-height:0}
 }
 @media (prefers-reduced-motion:reduce){.btn,.meter i{transition:none}}
+/* printed gift tags: name on top, dotted tear line, QR below */
+#sheet{display:none}
+@media print{
+  @page{size:A4;margin:10mm}
+  html,body{background:#fff!important}
+  body::before,body::after,body>*:not(#sheet){display:none!important}
+  #sheet{display:grid;grid-template-columns:repeat(3,1fr);color:#000;font-family:'Hanken Grotesk',Arial,sans-serif}
+  .gtag{height:69mm;box-sizing:border-box;border:.2mm solid #bbb;padding:4mm 3mm 3mm;text-align:center;break-inside:avoid;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+  .gtag b{height:11mm;flex:none;display:flex;align-items:center;justify-content:center;font-size:12pt;line-height:1.1;overflow-wrap:anywhere}
+  .gtag small{font-size:7.5pt;color:#444}
+  .gtag i{width:100%;border-top:.5mm dashed #000;margin:2.5mm 0 3mm}
+  .gtag img{width:36mm;height:36mm;flex:none;image-rendering:pixelated}
+  .gtag em{font-style:normal;font-size:8pt;margin-top:1.5mm}
+}
 </style>
 </head>
 <body>
@@ -169,7 +184,6 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     </a>
     <nav class="top-links">
       <a class="pill opt" href="/tv.html" target="_blank" rel="noopener">Office TV</a>
-      <a class="pill opt" href="/reveal.html" target="_blank" rel="noopener">Reveal screen</a>
       <button type="button" class="pill" id="signout" hidden>Sign out</button>
     </nav>
   </header>
@@ -206,8 +220,9 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
       <div class="panel-head">
         <div>
           <h2>Receive a gift</h2>
-          <p class="muted">Scan the tag when a Santa drops off a gift. Who it’s for stays hidden until gift day.</p>
+          <p class="muted">Give the Santa their printed tag. They stick the QR on the gift and tear off their name. Then scan it. Who it’s for stays hidden until gift day.</p>
         </div>
+        <button type="button" class="pill" data-print style="border:0;font:inherit;font-weight:600;cursor:pointer">Print gift tags</button>
       </div>
       <div class="scan-card">
         <div class="scan-cta">
@@ -216,7 +231,7 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
         </div>
         <div class="paper result" id="receive-result" aria-live="polite">
           <p class="label" style="color:var(--green)">Ready</p>
-          <p style="margin:0;line-height:1.5">Each gift you receive lights an ornament on the office TV tree.</p>
+          <p style="margin:0;line-height:1.5">Each gift you receive lands under the tree on the home page and the office TV.</p>
         </div>
       </div>
     </section>
@@ -226,7 +241,7 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
       <div class="panel-head">
         <div>
           <h2>Hand out gifts</h2>
-          <p class="muted">Scan a gift to see who it’s for. Confirm once it’s in their hands, and the sleigh flies on the office TV.</p>
+          <p class="muted">On gift day, scan the same QR to see who the gift is for. Confirm once it’s in their hands, and the sleigh flies on the office TV.</p>
         </div>
       </div>
       <div class="scan-card">
@@ -247,15 +262,15 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
       <div class="panel-head">
         <div>
           <h2>People</h2>
-          <p class="muted">Status of the gift each person will receive.</p>
+          <p class="muted">Who has handed in their gift, and who has received one. It never shows who has whom.</p>
         </div>
       </div>
       <div class="toolbar">
         <input class="search" id="search" type="search" placeholder="Search name or department" aria-label="Search people">
         <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
-        <button type="button" class="chip" data-filter="waiting" aria-pressed="false">Waiting</button>
-        <button type="button" class="chip" data-filter="gifted" aria-pressed="false">With HR</button>
-        <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Delivered</button>
+        <button type="button" class="chip" data-filter="waiting" aria-pressed="false">Not handed in</button>
+        <button type="button" class="chip" data-filter="gifted" aria-pressed="false">Handed in</button>
+        <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Got their gift</button>
       </div>
       <ul class="people" id="people"></ul>
     </section>
@@ -274,7 +289,7 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
         <div class="paper step-card" id="step-people">
           <span class="num">1</span>
           <h3>Upload the people</h3>
-          <p>Download the template, fill it in with Excel, save it as CSV and choose it here. Or copy the columns from Excel and paste them below. Columns: <b>Name, Email</b>, and optionally <b>Department, Employee ID</b>. A header row is fine.</p>
+          <p>Download the template, fill it in with Excel, save it as CSV and choose it here. Or copy the columns from Excel and paste them below. Columns: <b>Name, Email</b>, and optionally <b>Department, Employee ID, Company</b>. A header row is fine.</p>
           <div>
             <p class="done-note" id="people-saved" hidden></p>
             <div id="people-editor">
@@ -283,12 +298,12 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
                 <a class="btn ghost-dark" style="min-height:44px" href="/participants-template.csv" download="secret-santa-people.csv">Download template</a>
                 <span class="muted" style="color:#6A5E52" id="csv-name">or paste below</span>
               </div>
-              <textarea class="paste" id="paste" placeholder="Name, Email, Department, Employee ID&#10;Nimali Silva, nimali@mypos.lk, Support, E1024"></textarea>
+              <textarea class="paste" id="paste" placeholder="Name, Email, Department, Employee ID, Company&#10;Nimali Silva, nimali@example.com, Support, E1024, myPOS"></textarea>
               <div class="actions" style="margin-top:10px"><button type="button" class="btn ghost-dark" id="check">Check the list</button></div>
               <div id="preview-wrap" hidden>
                 <p style="margin:14px 0 0;font-weight:700" id="preview-summary"></p>
                 <ul class="problems" id="problems"></ul>
-                <div class="preview"><table><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Department</th><th>Employee ID</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
+                <div class="preview"><table><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Department</th><th>Employee ID</th><th>Company</th></tr></thead><tbody id="preview-rows"></tbody></table></div>
                 <div class="actions" style="margin-top:14px"><button type="button" class="btn red" id="save-people">Looks right, save the list</button></div>
               </div>
               <p class="status" role="status" id="people-status"></p>
@@ -329,18 +344,13 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
           <div id="messages"></div>
         </div>
 
-        <div class="paper step-card">
-          <span class="num">★</span>
-          <h3>Reveal day</h3>
-          <p>Shows every pair on the reveal screen and tells each person who their Santa was. Turn it on after all gifts are handed out.</p>
+        <div class="paper step-card" id="step-tags">
+          <span class="num">5</span>
+          <h3>Print the gift tags</h3>
+          <p>One tag per Santa: their name on top, a dotted line, then their QR. Keep the sheets at the HR desk and give each Santa their tag when they bring a gift. In the print window you can also choose “Save as PDF”.</p>
           <div>
-            <div class="switch" id="reveal-switch"><span class="dot"></span><span id="reveal-state">Closed</span></div>
-            <div class="actions">
-              <button type="button" class="btn green" id="reveal-toggle">Open reveal day</button>
-              <a class="btn ghost-dark" href="/reveal.html" target="_blank" rel="noopener">Open reveal screen</a>
-              <a class="btn ghost-dark" href="/tv.html" target="_blank" rel="noopener">Open office TV</a>
-            </div>
-            <p class="status" role="status" id="reveal-status"></p>
+            <div class="actions"><button type="button" class="btn red" data-print>Print or save all tags</button></div>
+            <p class="status" role="status" id="print-status"></p>
           </div>
         </div>
       </div>
@@ -357,9 +367,12 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
   </div>
   <div class="scan-bottom">
     <p id="scan-title">Point at the QR on the gift tag</p>
-    <span id="scan-msg" style="color:#ddd"></span>
+    <span id="scan-msg" role="status" style="color:#ddd"></span>
+    <label class="btn" style="background:#fff;color:#1E2430;margin-top:12px">Use a photo instead<input type="file" id="scan-photo" accept="image/*" hidden></label>
   </div>
 </dialog>
+
+<div id="sheet" aria-hidden="true"></div>
 
 <dialog class="confirm" id="confirm">
   <h3 id="confirm-title"></h3>
@@ -446,34 +459,29 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
   }
   function render() {
     const p = overview.people, n = p.length || 1;
-    const gifted = p.filter((x) => x.status !== 'waiting').length, delivered = p.filter((x) => x.status === 'delivered').length, invited = p.filter((x) => x.signedIn).length;
+    const gifted = p.filter((x) => x.handedIn).length, delivered = p.filter((x) => x.gotGift).length, invited = p.filter((x) => x.signedIn).length;
     $('#st-gifted').textContent = `${gifted}/${p.length}`; $('#mt-gifted').style.width = `${(gifted / n) * 100}%`;
     $('#st-delivered').textContent = `${delivered}/${p.length}`; $('#mt-delivered').style.width = `${(delivered / n) * 100}%`;
     $('#st-invited').textContent = `${invited}/${p.length}`; $('#mt-invited').style.width = `${(invited / n) * 100}%`;
     $('#mail-warning').hidden = overview.emailConfigured;
     renderSetup();
-    const open = Boolean(overview.revealDay);
-    $('#reveal-switch').classList.toggle('on', open);
-    $('#reveal-state').textContent = open ? `Open since ${timeOf(overview.revealDay)}` : 'Closed';
-    $('#reveal-toggle').textContent = open ? 'Close reveal day' : 'Open reveal day';
-    $('#reveal-toggle').className = open ? 'btn ghost-dark' : 'btn green';
     renderPeople();
   }
 
   let filter = 'all';
-  const BADGE = { waiting: 'Waiting', gifted: 'With HR', delivered: 'Delivered' };
+  const FILTERS = { all: () => true, waiting: (x) => !x.handedIn, gifted: (x) => x.handedIn, delivered: (x) => x.gotGift };
   function renderPeople() {
     const q = $('#search').value.trim().toLowerCase();
     const rows = overview.people
-      .filter((x) => filter === 'all' || x.status === filter)
-      .filter((x) => !q || `${x.name} ${x.department}`.toLowerCase().includes(q))
+      .filter(FILTERS[filter])
+      .filter((x) => !q || `${x.name} ${x.department} ${x.company}`.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
     const list = $('#people');
     list.replaceChildren(...rows.map((x) => {
       const li = document.createElement('li');
       const name = document.createElement('span'); name.className = 'name'; name.textContent = x.name;
-      const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = `${titleCase(x.department) || 'No department'} · ${x.signedIn ? 'signed in' : 'not signed in yet'}`;
-      const badge = document.createElement('span'); badge.className = `badge ${x.status}`; badge.textContent = BADGE[x.status];
+      const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = `${[titleCase(x.department), x.company].filter(Boolean).join(' · ') || 'No department'} · ${x.signedIn ? 'signed in' : 'not signed in yet'}${x.gotGift ? ' · got their gift' : ''}`;
+      const badge = document.createElement('span'); badge.className = `badge ${x.handedIn ? 'gifted' : 'waiting'}`; badge.textContent = x.handedIn ? 'Handed in' : 'Not handed in';
       li.append(name, badge, sub); return li;
     }));
     if (!rows.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = overview.people.length ? 'Nobody matches.' : 'No people yet. Upload them in Setup.'; list.append(li); }
@@ -488,18 +496,30 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
   // ---------- scanner: native BarcodeDetector when the browser has it, jsQR otherwise
   const dialog = $('#scanner'), video = $('#video');
   let stream = null, scanning = false, onCode = null;
-  const detector = 'BarcodeDetector' in window ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
   const frame = document.createElement('canvas'), fctx = frame.getContext('2d', { willReadFrequently: true });
+  let detector = null;
+  // some browsers have BarcodeDetector but can't read QR with it, so ask first; jsQR always runs as the fallback
+  if ('BarcodeDetector' in window) BarcodeDetector.getSupportedFormats().then((f) => { if (f.includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] }); }).catch(() => {});
+  async function readQr(source, width, height, max) {
+    if (detector) { try { const found = await detector.detect(source); if (found[0]?.rawValue) return found[0].rawValue; } catch { detector = null; } }
+    const k = Math.min(1, max / Math.max(width, height)), w = Math.round(width * k), h = Math.round(height * k);
+    frame.width = w; frame.height = h; fctx.drawImage(source, 0, 0, w, h);
+    return jsQR(fctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data || null;
+  }
   async function openScanner(title, handler) {
     onCode = handler;
     $('#scan-title').textContent = title; $('#scan-msg').textContent = '';
     dialog.showModal();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (!dialog.open) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; } // closed while asking for the camera
       video.srcObject = stream; await video.play();
       scanning = true; requestAnimationFrame(tick);
     } catch (err) {
-      $('#scan-msg').textContent = window.isSecureContext ? 'Camera blocked. Allow camera access for this site and try again.' : 'The camera only works over https.';
+      $('#scan-msg').textContent = !window.isSecureContext ? 'The live camera only works over https. Take a photo of the QR instead.'
+        : err.name === 'NotFoundError' ? 'No camera found on this device. Use a photo of the QR instead.'
+        : err.name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again, or use a photo.'
+        : 'Camera blocked. Allow the camera for this site and try again, or use a photo.';
     }
   }
   function closeScanner() {
@@ -511,20 +531,23 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
   async function tick() {
     if (!scanning) return;
     if (video.readyState >= 2) {
-      let text = null;
-      try {
-        if (detector) { const codes = await detector.detect(video); text = codes[0]?.rawValue || null; }
-        else {
-          const w = Math.min(video.videoWidth, 640), h = Math.round(video.videoHeight * (w / video.videoWidth));
-          frame.width = w; frame.height = h; fctx.drawImage(video, 0, 0, w, h);
-          text = jsQR(fctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data || null;
-        }
-      } catch {}
+      const text = await readQr(video, video.videoWidth, video.videoHeight, 1000).catch(() => null);
       if (text && scanning) { closeScanner(); navigator.vibrate?.(60); onCode(text.trim()); return; }
     }
     setTimeout(() => requestAnimationFrame(tick), 120);
   }
   $('#scan-close').addEventListener('click', closeScanner);
+  $('#scan-photo').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    $('#scan-msg').textContent = 'Reading the photo…';
+    try {
+      const image = await createImageBitmap(file);
+      const text = await readQr(image, image.width, image.height, 1600) || await readQr(image, image.width, image.height, 700);
+      if (text) { closeScanner(); onCode(text.trim()); return; }
+      $('#scan-msg').textContent = 'No QR found in that photo. Move closer, keep it sharp, and try again.';
+    } catch { $('#scan-msg').textContent = 'That photo can’t be opened. Try a JPG or PNG.'; }
+  });
   dialog.addEventListener('cancel', closeScanner);
 
   function card(target, { label, color = 'var(--green)', hand, big, text, buttons = [] }) {
@@ -547,10 +570,10 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     try {
       const r = await api('/api/handover', { code });
       await load();
-      const lit = overview.people.filter((x) => x.status !== 'waiting').length;
+      const lit = overview.people.filter((x) => x.handedIn).length;
       card('#receive-result', r.alreadyGifted
         ? { label: 'Already received', color: '#9A6B12', big: 'Seen this one', text: 'This gift was scanned in before. Nothing changed.', buttons: [button('Scan next gift', 'red', () => startScan('receive'))] }
-        : { label: 'Received', hand: 'Under the tree it goes.', big: `Ornament ${lit} is lit`, text: `${lit} of ${overview.people.length} gifts are with HR.`, buttons: [button('Scan next gift', 'red', () => startScan('receive'))] });
+        : { label: 'Received', hand: 'Under the tree it goes.', big: `Gift ${lit} is in`, text: `${lit} of ${overview.people.length} gifts are with HR.`, buttons: [button('Scan next gift', 'red', () => startScan('receive'))] });
     } catch (err) { if (err.message !== 'Signed out') failed('#receive-result', err); }
   }
 
@@ -558,7 +581,7 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     card('#handout-result', { label: 'Checking…', text: 'Looking up who this gift is for.' });
     try {
       const r = await api('/api/gift-distribution/preview', { code });
-      const who = r.participant, dept = titleCase(who.department);
+      const who = r.participant, dept = [titleCase(who.department), who.company].filter(Boolean).join(' · ');
       if (r.alreadyDelivered) {
         card('#handout-result', { label: 'Already handed out', color: '#9A6B12', big: who.name, text: `${dept ? dept + ' · ' : ''}Delivered at ${timeOf(r.deliveredAt)}.`, buttons: [button('Scan next gift', 'red', () => startScan('handout'))] });
         return;
@@ -607,7 +630,7 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     renderMessages();
   }
 
-  // Parse CSV or pasted Excel (tabs). Header row is optional; without one, columns are Name, Email, Department, Employee ID.
+  // Parse CSV or pasted Excel (tabs). Header row is optional; without one, columns are Name, Email, Department, Employee ID, Company.
   function parseTable(text) {
     const first = text.split(/\r?\n/)[0] || '';
     const sep = first.includes('\t') ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
@@ -627,10 +650,10 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     const col = (re, fallback) => { const i = head.findIndex((h) => re.test(h)); return i >= 0 ? i : fallback; };
     const hasHeader = head.some((h) => /e-?mail/.test(h));
     const idx = hasHeader
-      ? { name: col(/name/, -1), email: col(/e-?mail/, -1), department: col(/dep|team/, -1), employeeId: col(/emp|staff|^id$|number|no\.?$/, -1) }
-      : { name: 0, email: 1, department: 2, employeeId: 3 };
+      ? { name: col(/^(?!.*compan).*name/, -1), company: col(/compan/, -1), email: col(/e-?mail/, -1), department: col(/dep|team/, -1), employeeId: col(/emp|staff|^id$|number|no\.?$/, -1) }
+      : { name: 0, email: 1, department: 2, employeeId: 3, company: 4 };
     return clean.slice(hasHeader ? 1 : 0).map((r) => ({
-      name: r[idx.name] || '', email: (r[idx.email] || '').toLowerCase(), department: r[idx.department] || '', employeeId: idx.employeeId >= 0 ? r[idx.employeeId] || '' : '',
+      name: r[idx.name] || '', email: (r[idx.email] || '').toLowerCase(), department: r[idx.department] || '', employeeId: r[idx.employeeId] || '', company: r[idx.company] || '',
     }));
   }
   let checked = null;
@@ -652,7 +675,7 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     $('#problems').replaceChildren(...problems.slice(0, 12).map((p) => { const li = document.createElement('li'); li.textContent = p; return li; }));
     $('#preview-rows').replaceChildren(...rows.slice(0, 300).map((r, i) => {
       const tr = document.createElement('tr'); if (bad.has(i)) tr.className = 'bad';
-      [i + 1, r.name, r.email, r.department, r.employeeId].forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+      [i + 1, r.name, r.email, r.department, r.employeeId, r.company].forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
       return tr;
     }));
     $('#save-people').disabled = problems.length > 0;
@@ -681,7 +704,11 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     const n = overview.people.length;
     if (!(await ask('Scramble the names?', `${n} people will be paired at random. This can’t be undone: the list and the pairs are locked, and nobody can see them.`, 'Scramble'))) return;
     $('#draw-status').textContent = 'Scrambling…';
-    try { await api('/api/hr/draw', {}); $('#draw-status').textContent = 'Done. Next: event details, then send the invite.'; await load(); }
+    try {
+      const r = await api('/api/hr/draw', {});
+      const mix = r.sameDepartment ? `${r.sameDepartment} of ${r.people} people had to get someone from their own department, because one department is more than half the list.` : 'Nobody got someone from their own department.';
+      $('#draw-status').textContent = `Done. ${mix} Next: event details, then send the invite.`; await load();
+    }
     catch (err) { if (err.message !== 'Signed out') $('#draw-status').textContent = err.message; }
   });
 
@@ -735,13 +762,33 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
   }
   const alertRow = (row, text) => { row.querySelector('.when').textContent = text; row.querySelector('.when').style.color = 'var(--red)'; };
 
-  $('#reveal-toggle').addEventListener('click', async () => {
-    const open = !overview.revealDay;
-    if (open && !(await ask('Open reveal day?', 'Every pair shows on the reveal screen, and everyone sees who their Santa was. Guessing ends.', 'Open reveal day'))) return;
-    $('#reveal-status').textContent = '';
-    try { overview.revealDay = (await api('/api/hr/reveal-day', { open })).revealDay; render(); }
-    catch (err) { if (err.message !== 'Signed out') $('#reveal-status').textContent = err.message; }
-  });
+  // ---------- 5 gift tags: built here, then the browser prints them or saves a PDF
+  async function printTags() {
+    const status = $('#print-status');
+    status.textContent = 'Preparing the tags…';
+    try {
+      if (!window.QRCode) throw new Error('The QR library didn’t load. Check the internet connection and reload.');
+      const tags = await api('/api/hr/tags');
+      const el = (tag, text) => { const n = document.createElement(tag); if (text) n.textContent = text; return n; };
+      const cards = tags.map((t) => {
+        const holder = document.createElement('div');
+        new QRCode(holder, { text: t.code, width: 330, height: 330, correctLevel: QRCode.CorrectLevel.M });
+        const card = el('div'), img = el('img'); card.className = 'gtag'; img.alt = '';
+        img.src = holder.querySelector('canvas').toDataURL('image/png');
+        card.append(el('b', t.name), el('small', 'Stick on the QR, then tear off your name'), el('i'), img, el('em', `Secret Santa ${new Date().getFullYear()}`));
+        return card;
+      });
+      $('#sheet').replaceChildren(...cards);
+      await Promise.all([...$('#sheet').querySelectorAll('img')].map((i) => i.decode()));
+      status.textContent = `${tags.length} tags ready.`;
+      window.print();
+    } catch (err) {
+      if (err.message === 'Signed out') return;
+      status.textContent = err.message;
+      if ($('#p-setup').hidden) card('#receive-result', { label: 'Tags not ready', color: 'var(--red)', text: err.message });
+    }
+  }
+  document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', printTags));
 
   // ---------- start
   if (token) {

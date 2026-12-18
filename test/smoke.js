@@ -44,6 +44,33 @@ async function signIn(email) {
   return res.cookies.find((c) => c.startsWith("santa_session=")).split(";")[0];
 }
 
+// --- The scramble: one circle with everyone in it, and as few same-department matches as possible
+{
+  const { scramble, sameDepartment, fewestPossible } = require("../scramble");
+  const group = (...sizes) => sizes.flatMap((n, d) => Array.from({ length: n }, (_, i) => ({ id: `${d}-${i}`, department: `Dept ${d}` })));
+  const lists = [group(23, 11, 8, 4, 3, 3, 3, 2), group(10, 10), group(5, 5, 1), group(8, 2), group(4), group(1, 1), group(2, 1), group(3, 2, 1)];
+  assert.deepEqual(lists.map(fewestPossible), [0, 0, 0, 6, 4, 0, 1, 0]);
+  for (const people of lists) for (let run = 0; run < 200; run++) {
+    const circle = scramble(people);
+    assert.deepEqual(circle.map((p) => p.id).sort(), people.map((p) => p.id).sort(), "everyone is in the circle once");
+    assert.equal(sameDepartment(circle), fewestPossible(people), "as few same-department matches as possible");
+  }
+  assert.equal(sameDepartment([{ department: "IT " }, { department: "it" }, { department: "" }, { department: "" }]), 1, "spacing and capitals ignored, blanks never clash");
+}
+
+// --- Emails: both companies, banner attached, nothing unescaped, no gaps when details are missing
+{
+  const { EMAILS, compose } = require("../email");
+  for (const kind of Object.keys(EMAILS)) for (const event of [{}, { budget: "<b>1 & 2</b>", deadline: "2026-12-20", giftDay: "2026-12-23" }]) {
+    const mail = compose(kind, { name: "<i>Tester</i> One", event, code: kind === "code" ? "012345" : "", appUrl: "https://santa.example" });
+    assert.ok(mail.subject && mail.text.includes("24X7Retail") && mail.html.includes("myPOS × 24X7Retail"), kind);
+    assert.doesNotMatch(mail.html + mail.text + mail.subject, /undefined|null|NaN|Invalid|\*\*/, kind);
+    assert.ok(!mail.html.includes("<i>") && !mail.html.includes("<b>1"), `${kind} escapes what people typed`);
+    assert.ok(fs.existsSync(mail.attachments[0].path) && mail.html.includes("cid:banner"), `${kind} banner`);
+  }
+  assert.ok(compose("code", { name: "A", code: "012345", appUrl: "x" }).html.includes("012345"));
+}
+
 (async () => {
   for (let i = 0; i < 100 && !log.some((l) => l.includes("listening")); i++) await sleep(100);
 
@@ -51,7 +78,7 @@ async function signIn(email) {
   const hr = (await call("POST", "/api/hr/login", { body: { accessCode: hrCode } })).body.token;
   assert.ok(hr, "HR login");
   const people = [
-    { name: "Tester One", email: "one@example.invalid", department: "Support", employeeId: "E1" },
+    { name: "Tester One", email: "one@example.invalid", department: "Support", employeeId: "E1", company: "24X7Retail" },
     { name: "Tester Two", email: "two@example.invalid", department: "Sales", employeeId: "E2" },
     { name: "Tester Three", email: "three@example.invalid", department: "Support", employeeId: "E3" },
     { name: "Tester Four", email: "FOUR@example.invalid", department: "Finance" }, // no employee ID: email becomes the ID
@@ -62,7 +89,7 @@ async function signIn(email) {
   assert.equal((await call("PUT", "/api/hr/participants", { body: { people } })).status, 401, "upload needs HR");
   assert.equal((await call("PUT", "/api/hr/participants", { hr, body: { people } })).body.saved, 4);
   await call("PUT", "/api/hr/event", { hr, body: { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay: "2026-12-23" } });
-  assert.deepEqual((await call("GET", "/api/event")).body, { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay: "2026-12-23", drawn: false });
+  assert.deepEqual((await call("GET", "/api/event")).body, { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay: "2026-12-23", drawn: false, gifts: { total: 0, collected: 0 } });
 
   // --- Sign-in with a code; nothing personal in any public route
   log.length = 0;
@@ -87,7 +114,9 @@ async function signIn(email) {
   for (const url of ["/santas.json", "/dis/261214153548488.json", "/data/santa.db"]) assert.equal((await call("GET", url)).status, 404, `${url} not served`);
 
   // --- Scramble: once, then locked
-  assert.equal((await call("POST", "/api/hr/draw", { hr, body: {} })).status, 200);
+  const draw = await call("POST", "/api/hr/draw", { hr, body: {} });
+  assert.equal(draw.status, 200);
+  assert.equal(draw.body.sameDepartment, 0, "two Support people of four are kept apart");
   assert.equal((await call("POST", "/api/hr/draw", { hr, body: {} })).status, 409, "scramble only once");
   assert.equal((await call("PUT", "/api/hr/participants", { hr, body: { people } })).status, 409, "list locked after scramble");
   const overview = (await call("GET", "/api/hr/overview", { hr })).body;
@@ -102,16 +131,38 @@ async function signIn(email) {
   assert.ok(Object.values(view).every((v) => v.match.name !== v.me.name), "nobody draws themselves");
   const santaOfOne = Object.keys(view).find((id) => view[id].match.name === "Tester One");
   assert.equal(view[santaOfOne].match.wishlist.love1, "Coffee", "Santa sees their match's wishlist");
-  assert.match(view[santaOfOne].tagCode, /^SANTA-[A-Z0-9]{10}$/);
+  assert.equal(view[santaOfOne].match.company, "24X7Retail", "and which company they work for");
+
+  // --- Printed tags: Santa's name and code only
+  assert.equal((await call("GET", "/api/hr/tags")).status, 401, "tags need HR");
+  const tags = (await call("GET", "/api/hr/tags", { hr })).body;
+  assert.equal(tags.length, 4);
+  assert.deepEqual(Object.keys(tags[0]).sort(), ["code", "department", "name"], "tags never say who the gift is for");
+  const tag = tags.find((x) => x.name === view[santaOfOne].me.name).code;
+  assert.match(tag, /^SANTA-[A-Z0-9]{10}$/);
 
   // --- Messages: deadline reminder only to Santas without a handed-in gift
   assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "deadline", onlyPending: true } })).body.sent, 4);
-  await call("POST", "/api/handover", { hr, body: { code: view[santaOfOne].tagCode.toLowerCase() } });
+  const early = await call("POST", "/api/gift-distribution/preview", { hr, body: { code: tag } });
+  assert.equal(early.status, 409, "a gift HR doesn't have can't be opened");
+  assert.deepEqual((await call("POST", "/api/handover", { hr, body: { code: tag.toLowerCase() } })).body, { alreadyGifted: false }, "handing in never says who it's for");
+  assert.deepEqual((await call("POST", "/api/handover", { hr, body: { code: tag } })).body, { alreadyGifted: true });
+  const after = (await call("GET", "/api/hr/overview", { hr })).body.people;
+  assert.deepEqual(after.filter((p) => p.handedIn).map((p) => p.name), [view[santaOfOne].me.name], "the Santa is marked, not the receiver");
+  assert.deepEqual((await call("GET", "/api/event")).body.gifts, { total: 4, collected: 1 });
   assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "deadline", onlyPending: true } })).body.sent, 3, "reminder skips Santas who handed in");
   assert.equal((await call("POST", "/api/hr/message", { hr, body: { kind: "nope" } })).status, 400);
-  const preview = (await call("POST", "/api/gift-distribution/preview", { hr, body: { code: view[santaOfOne].tagCode } })).body;
+  const setDay = (giftDay) => call("PUT", "/api/hr/event", { hr, body: { budget: "Rs. 2,500", deadline: "2026-12-20", giftDay } });
+  await setDay("2999-12-23");
+  for (const url of ["preview", "confirm"]) {
+    const hidden = await call("POST", `/api/gift-distribution/${url}`, { hr, body: { code: tag } });
+    assert.equal(hidden.status, 409, `${url} is closed before gift day`);
+    assert.ok(!hidden.body.error.includes("Tester"), "no name before gift day");
+  }
+  await setDay("2000-12-23");
+  const preview = (await call("POST", "/api/gift-distribution/preview", { hr, body: { code: tag } })).body;
   assert.equal(preview.participant.name, "Tester One", "HR sees who a scanned gift is for");
-  await call("POST", "/api/gift-distribution/confirm", { hr, body: { code: view[santaOfOne].tagCode } });
+  await call("POST", "/api/gift-distribution/confirm", { hr, body: { code: tag } });
 
   // --- Receiver: guess, thank; Santa: read the note and reveal
   const notSanta = Object.keys(view).find((id) => id !== santaOfOne && id !== "E1");
@@ -126,7 +177,7 @@ async function signIn(email) {
   log.length = 0;
   await call("POST", "/api/me/thanks", { cookie: c1, body: { note: "Thank you!", sticker: "tree" } });
   await sleep(100);
-  assert.ok(log.some((l) => l.includes("A note is waiting") && !l.includes("Tester")), "thank-you email has no names");
+  assert.ok(log.some((l) => l.includes("left you a thank-you note") && !l.includes("Tester")), "thank-you email has no names");
   const santaView = (await call("GET", "/api/me", { cookie: cookies[santaOfOne] })).body;
   assert.equal(santaView.thanksReceived.note, "Thank you!");
   assert.equal((await call("POST", "/api/me/reveal", { cookie: cookies[santaOfOne], body: {} })).body.thanksReceived.revealed, true);
@@ -135,12 +186,8 @@ async function signIn(email) {
   // --- Screens
   const tv = (await call("GET", "/api/tv")).body;
   assert.deepEqual([tv.total, tv.gifted, tv.delivered], [4, 1, 1]);
-  assert.deepEqual((await call("GET", "/api/reveal")).body, { open: false });
-  await call("POST", "/api/hr/reveal-day", { hr, body: { open: true } });
-  const reveal = (await call("GET", "/api/reveal")).body;
-  assert.equal(reveal.pairs.length, 4);
-  assert.equal(reveal.pairs.find((p) => p.receiver.name === "Tester One").guessed, true);
-  assert.notEqual((await call("GET", "/api/me", { cookie: cookies[notSanta] })).body.santa, null, "reveal day shows everyone their Santa");
+  for (const url of ["/api/reveal", "/reveal.html"]) assert.equal((await call("GET", url)).status, 404, "no screen shows the pairs");
+  assert.equal((await call("GET", "/api/me", { cookie: cookies[notSanta] })).body.santa, null, "a Santa stays secret unless guessed or they tell");
 
   // --- Sign out
   await call("POST", "/api/auth/logout", { cookie: c1, body: {} });

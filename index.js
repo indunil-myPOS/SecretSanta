@@ -2,6 +2,8 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const { scramble, sameDepartment } = require("./scramble");
+const { compose, sender, firstName, prettyDate } = require("./email");
 const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
 const { DatabaseSync } = require("node:sqlite");
@@ -40,8 +42,7 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS draws (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at TEXT NOT NULL,
-    reveal_day TEXT
+    created_at TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS pairs (
     draw_id INTEGER NOT NULL REFERENCES draws(id),
@@ -130,7 +131,7 @@ function validatePeople(rows) {
     if (employeeId && ids.has(id)) errors.push(`Row ${line}: employee ID ${employeeId} is listed twice`);
     emails.add(email);
     ids.add(id);
-    return { id, name, email, department: String(r?.department ?? "").trim().slice(0, 60) };
+    return { id, name, email, department: String(r?.department ?? "").trim().slice(0, 60), company: String(r?.company ?? "").trim().slice(0, 60) };
   });
   if (people.length < 2) errors.push("Add at least two people");
   return errors.length ? { error: errors.slice(0, 20).join("\n") } : { people };
@@ -138,7 +139,6 @@ function validatePeople(rows) {
 
 const activeDraw = () => q("SELECT * FROM draws ORDER BY id DESC LIMIT 1").get();
 const person = (id) => q("SELECT * FROM people WHERE id = ?").get(id);
-const firstName = (name) => String(name || "").replace(/^(mr|mrs|ms|miss|dr)\.?\s*/i, "").split(/\s+/)[0] || "there";
 
 // ---------- email: only codes and "something is waiting" notes; never names or matches
 const mailer =
@@ -150,35 +150,18 @@ const mailer =
     : null;
 if (!mailer) console.log("Email is not configured: codes and notices are written to this log instead.");
 
-const escapeHtml = (value) =>
-  String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
-async function sendMail(to, subject, html, logNote) {
+async function sendMail(to, kind, details, logNote) {
+  const mail = compose(kind, { appUrl, ...details });
   if (!mailer) {
     // ponytail: no SMTP means local testing; log instead of emailing real people
-    console.log(`[mail not configured] to=${to} subject="${subject}" ${logNote}`);
+    console.log(`[mail not configured] to=${to} subject="${mail.subject}" ${logNote}`);
     return;
   }
-  await mailer.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, html });
+  await mailer.sendMail({ from: sender(), to, ...mail });
 }
 
-function emailHtml({ title, body, code, cta }) {
-  return `<!DOCTYPE html><html><body style="margin:0;background:#E9E3D7;font-family:Arial,Helvetica,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#0A1626;border-radius:16px;color:#F4EBDA"><tr><td style="padding:32px 28px">
-<p style="margin:0 0 18px;color:#DDB257;font-size:12px;letter-spacing:2px;text-transform:uppercase">Secret Santa · myPOS</p>
-<h1 style="margin:0 0 14px;font-family:Georgia,serif;font-weight:normal;font-size:28px;line-height:1.2;color:#F4EBDA">${escapeHtml(title)}</h1>
-<div style="font-size:15px;line-height:1.6;color:#C9D3DE">${body}</div>
-${code ? `<p style="margin:22px 0 6px;font-family:Georgia,serif;font-size:40px;letter-spacing:10px;color:#DDB257">${escapeHtml(code)}</p>` : ""}
-${cta ? `<p style="margin:24px 0 0"><a href="${escapeHtml(appUrl)}" style="display:inline-block;background:#A8231C;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 26px;border-radius:12px">${escapeHtml(cta)}</a></p>` : ""}
-<p style="margin:22px 0 0;font-size:12px;color:#AEB9C7">Didn't ask for this? You can ignore it. Nothing about your Secret Santa is in this email.</p>
-</td></tr></table></td></tr></table></body></html>`;
-}
-
-const notify = (p, subject, title, line) =>
-  sendMail(p.email, subject, emailHtml({ title, body: `<p style="margin:0">${line}</p>`, cta: "Open Secret Santa" }), "notice").catch((error) =>
-    console.error(`Notice to ${p.email} failed:`, error.message)
-  );
+const notify = (p, kind) =>
+  sendMail(p.email, kind, { name: p.name }, "notice").catch((error) => console.error(`Notice to ${p.email} failed:`, error.message));
 
 // ---------- middleware
 app.use(express.json({ limit: "100kb" }));
@@ -247,16 +230,7 @@ app.post(
       hashCode(email, code),
       Date.now() + 10 * 60 * 1000
     );
-    await sendMail(
-      p.email,
-      `Your Secret Santa code: ${code}`,
-      emailHtml({
-        title: `Hi ${firstName(p.name)}, Santa wrote back.`,
-        body: `<p style="margin:0">Here is your code. Type it on the Secret Santa page to open your profile. It works for 10 minutes.</p>`,
-        code,
-      }),
-      `code=${code}`
-    );
+    await sendMail(p.email, "code", { name: p.name, code }, `code=${code}`);
     return ok;
   })
 );
@@ -335,11 +309,9 @@ function describePlayer(id) {
   };
   const base = {
     version: draw ? String(draw.id) : null,
-    revealDay: Boolean(draw?.reveal_day),
     me: { id, name: me.name, firstName: firstName(me.name) },
     myWishlist: wishOf(id),
     match: null,
-    tagCode: null,
     giftDelivered: false,
     guess: { left: 0, tried: [], solved: false },
     santa: null,
@@ -354,12 +326,11 @@ function describePlayer(id) {
   const match = mine && person(mine.receiver_id);
   const tried = q("SELECT guessed_id FROM guesses WHERE draw_id = ? AND person_id = ? ORDER BY at").all(draw.id, id).map((g) => g.guessed_id);
   const solved = Boolean(myGift && tried.includes(myGift.santa_id));
-  const santaKnown = myGift && (solved || myGift.santa_revealed_at || draw.reveal_day);
+  const santaKnown = myGift && (solved || myGift.santa_revealed_at);
   const thanksIn = mine && q("SELECT note, sticker, at FROM thanks WHERE draw_id = ? AND receiver_id = ?").get(draw.id, mine.receiver_id);
   return {
     ...base,
-    match: match ? { name: match.name, firstName: firstName(match.name), department: match.department, wishlist: wishOf(match.id) } : null,
-    tagCode: mine ? mine.tag_code : null,
+    match: match ? { name: match.name, firstName: firstName(match.name), department: match.department, company: match.company, wishlist: wishOf(match.id) } : null,
     giftDelivered: Boolean(myGift?.delivered_at),
     guess: { left: solved ? 0 : Math.max(0, 3 - tried.length), tried: tried.map((g) => person(g)?.name || ""), solved },
     santa: santaKnown ? { name: person(myGift.santa_id).name, revealedThemselves: Boolean(myGift.santa_revealed_at) } : null,
@@ -425,7 +396,7 @@ app.post(
       return { status: 409, body: { error: "You already sent your thank-you" } };
     }
     q("INSERT INTO thanks (draw_id, receiver_id, note, sticker, at) VALUES (?, ?, ?, ?, ?)").run(draw.id, id, note, sticker, now());
-    notify(person(myGift.santa_id), "A note is waiting for you", "Someone left you a note.", "Sign in to Secret Santa to read it.");
+    notify(person(myGift.santa_id), "note");
     return describePlayer(id);
   })
 );
@@ -439,7 +410,7 @@ app.post(
     }
     if (!mine.santa_revealed_at) {
       q("UPDATE pairs SET santa_revealed_at = ? WHERE draw_id = ? AND santa_id = ?").run(now(), draw.id, id);
-      notify(person(mine.receiver_id), "Your Secret Santa has news", "Your Santa has something to tell you.", "Sign in to Secret Santa to see it.");
+      notify(person(mine.receiver_id), "news");
     }
     return describePlayer(id);
   })
@@ -480,20 +451,21 @@ const hr = (handler) => [requireSecureTransport, requireHrSession, route(handler
 
 const setting = (key) => q("SELECT value FROM settings WHERE key = ?").get(key)?.value || "";
 const eventInfo = () => ({ budget: setting("budget"), deadline: setting("deadline"), giftDay: setting("giftDay") });
-const prettyDate = (iso) =>
-  iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "";
 
 app.get(
   "/api/hr/overview",
   ...hr(() => {
     const draw = activeDraw();
-    const people = q(`SELECT p.id, p.name, p.department, p.email, p.last_login_at, pr.gifted_at, pr.delivered_at
-                      FROM people p LEFT JOIN pairs pr ON pr.receiver_id = p.id AND pr.draw_id = ?
-                      WHERE p.active = 1 ORDER BY p.name`).all(draw?.id ?? -1);
+    // handedIn is about the gift a person GIVES, gotGift about the one they GET. Marking the receiver when a
+    // gift is handed in would show HR who the Santa in front of them has.
+    const people = q(`SELECT p.id, p.name, p.department, p.company, p.email, p.last_login_at, gives.gifted_at, gets.delivered_at
+                      FROM people p
+                      LEFT JOIN pairs gives ON gives.santa_id = p.id AND gives.draw_id = ?
+                      LEFT JOIN pairs gets ON gets.receiver_id = p.id AND gets.draw_id = ?
+                      WHERE p.active = 1 ORDER BY p.name`).all(draw?.id ?? -1, draw?.id ?? -1);
     return {
       version: draw ? String(draw.id) : null,
       drawnAt: draw?.created_at || null,
-      revealDay: draw?.reveal_day || null,
       emailConfigured: Boolean(mailer),
       event: eventInfo(),
       messages: Object.fromEntries(q("SELECT kind, sent_at, sent FROM messages").all().map((m) => [m.kind, { at: m.sent_at, sent: m.sent }])),
@@ -501,9 +473,11 @@ app.get(
         id: p.id,
         name: p.name,
         department: p.department,
+        company: p.company,
         email: p.email,
         signedIn: Boolean(p.last_login_at),
-        status: p.delivered_at ? "delivered" : p.gifted_at ? "gifted" : "waiting",
+        handedIn: Boolean(p.gifted_at),
+        gotGift: Boolean(p.delivered_at),
       })),
     };
   })
@@ -520,45 +494,37 @@ app.put(
       q("UPDATE people SET active = 0").run();
       const clash = q("SELECT id FROM people WHERE email = ? AND id <> ?");
       const free = q("UPDATE people SET email = id || '#old' WHERE id = ?");
-      const upsert = q(`INSERT INTO people (id, name, email, department, active) VALUES (?, ?, ?, ?, 1)
-        ON CONFLICT(id) DO UPDATE SET name = excluded.name, email = excluded.email, department = excluded.department, active = 1`);
+      const upsert = q(`INSERT INTO people (id, name, email, department, company, active) VALUES (?, ?, ?, ?, ?, 1)
+        ON CONFLICT(id) DO UPDATE SET name = excluded.name, email = excluded.email, department = excluded.department, company = excluded.company, active = 1`);
       for (const p of people) {
         const other = clash.get(p.email, p.id); // same email under an old ID: retire the old row
         if (other) free.run(other.id);
-        upsert.run(p.id, p.name, p.email, p.department);
+        upsert.run(p.id, p.name, p.email, p.department, p.company);
       }
     });
     return { saved: people.length };
   })
 );
 
-// Step 2: scramble once. Everyone gives to the next person in a shuffled circle, so nobody draws themselves,
-// and nobody (HR included) can see the pairs: they are only ever shown to each Santa, and on reveal day.
+// Step 2: scramble once. scramble.js puts everyone in a random circle, avoiding same-department matches where it can,
+// and nobody (HR included) can see the pairs: each Santa sees only their own match, and HR sees a gift's receiver only by scanning it on gift day.
 const TAG_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const tagCode = () => "SANTA-" + Array.from({ length: 10 }, () => TAG_ALPHABET[crypto.randomInt(TAG_ALPHABET.length)]).join("");
-function shuffle(items) {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 app.post(
   "/api/hr/draw",
   ...hr(() => {
     if (activeDraw()) return { status: 409, body: { error: "The names are already scrambled" } };
-    const ids = q("SELECT id FROM people WHERE active = 1").all().map((p) => p.id);
-    if (ids.length < 2) return { status: 400, body: { error: "Upload at least two people first" } };
-    const order = shuffle(ids);
+    const people = q("SELECT id, department FROM people WHERE active = 1").all();
+    if (people.length < 2) return { status: 400, body: { error: "Upload at least two people first" } };
+    const order = scramble(people);
     const drawId = transaction(() => {
       const { lastInsertRowid } = q("INSERT INTO draws (created_at) VALUES (?)").run(now());
       const insert = q("INSERT INTO pairs (draw_id, santa_id, receiver_id, tag_code) VALUES (?, ?, ?, ?)");
-      order.forEach((santa, i) => insert.run(lastInsertRowid, santa, order[(i + 1) % order.length], tagCode()));
+      order.forEach((santa, i) => insert.run(lastInsertRowid, santa.id, order[(i + 1) % order.length].id, tagCode()));
       return Number(lastInsertRowid);
     });
-    return { version: String(drawId), people: ids.length };
+    return { version: String(drawId), people: people.length, sameDepartment: sameDepartment(order) };
   })
 );
 
@@ -574,43 +540,44 @@ app.put(
   })
 );
 
-app.get("/api/event", route(() => ({ ...eventInfo(), drawn: Boolean(activeDraw()) })));
+app.get(
+  "/api/event",
+  route(() => {
+    const draw = activeDraw();
+    const gifts = q("SELECT COUNT(*) AS total, COUNT(gifted_at) AS collected FROM pairs WHERE draw_id = ?").get(draw?.id ?? -1);
+    return { ...eventInfo(), drawn: Boolean(draw), gifts: { total: gifts.total, collected: gifts.collected } };
+  })
+);
 
-// Step 4: one button per message. No names or pairs in any of them.
+// Printable gift tags: the Santa's name (torn off) and the code in the QR. Never who the gift is for.
+app.get(
+  "/api/hr/tags",
+  ...hr(() => {
+    const draw = activeDraw();
+    if (!draw) return { status: 409, body: { error: "Scramble the names first" } };
+    return q("SELECT p.name, p.department, pr.tag_code AS code FROM pairs pr JOIN people p ON p.id = pr.santa_id WHERE pr.draw_id = ? ORDER BY p.name").all(draw.id);
+  })
+);
+
+// Step 4: one button per message. The wording is in email.js. No names or pairs in any of them.
 const MESSAGES = {
   invite: {
     needsDraw: true,
-    subject: () => "Secret Santa is open",
-    title: (p) => `Hello ${firstName(p.name)}, the North Pole is open.`,
-    body: (e) => `Write a letter to Santa on the Secret Santa page to find out who you're buying for.${e.budget ? ` Gifts from ${escapeHtml(e.budget)}.` : ""}${e.deadline ? ` Hand your gift to HR by ${prettyDate(e.deadline)}.` : ""}`,
-    cta: "Write to Santa",
     // pending: people who haven't signed in yet
     pending: (draw) => q("SELECT * FROM people WHERE active = 1 AND last_login_at IS NULL").all(),
   },
   deadline: {
     needsDraw: true,
     needs: "deadline",
-    subject: () => "Reminder: Secret Santa gifts are due soon",
-    title: () => "Santa's sleigh leaves soon.",
-    body: (e) => `Please hand your wrapped gift, with its gift tag, to HR by ${prettyDate(e.deadline)}.${e.budget ? ` Gifts from ${escapeHtml(e.budget)}.` : ""} If you've already handed it in, thank you, and ignore this.`,
-    cta: "See my gift tag",
     // pending: Santas whose gift HR hasn't received
     pending: (draw) => q("SELECT p.* FROM pairs pr JOIN people p ON p.id = pr.santa_id WHERE pr.draw_id = ? AND pr.gifted_at IS NULL").all(draw.id),
   },
   giftDay: {
     needsDraw: true,
-    subject: () => "Today is Secret Santa day",
-    title: () => "Today's the day.",
-    body: () => "Your gift is waiting for you. After you open it, guess who your Santa was on the Secret Santa page.",
-    cta: "Open Secret Santa",
     pending: () => null,
   },
   wrapUp: {
     needsDraw: true,
-    subject: () => "Thank you for being a Secret Santa",
-    title: () => "Thank you for taking part.",
-    body: () => "Don't forget to leave a thank-you note for your Santa. They'll get it without knowing who sent it, unless they decide to tell you it was them.",
-    cta: "Say thanks to my Santa",
     // pending: people who haven't sent their thank-you yet
     pending: (draw) =>
       q(`SELECT p.* FROM pairs pr JOIN people p ON p.id = pr.receiver_id
@@ -633,7 +600,7 @@ app.post(
     let failed = 0;
     for (const p of people) {
       try {
-        await sendMail(p.email, m.subject(), emailHtml({ title: m.title(p), body: `<p style="margin:0">${m.body(e)}</p>`, cta: m.cta }), `message=${kind}`);
+        await sendMail(p.email, kind, { name: p.name, event: e }, `message=${kind}`);
         sent += 1;
       } catch (error) {
         failed += 1;
@@ -656,19 +623,31 @@ const recipient = (pair) => {
   return { id: p.id, name: p.name, company: p.company, department: p.department };
 };
 
+// Who a gift is for stays hidden until gift day.
+function tooEarly() {
+  const { giftDay } = eventInfo();
+  const d = new Date();
+  const today = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  return giftDay && today < giftDay
+    ? { status: 409, body: { error: `Names stay hidden until gift day, ${prettyDate(giftDay)}. If the day has moved, change it in Setup.` } }
+    : null;
+}
+
 app.post(
   "/api/handover",
   ...hr((req) => {
     const pair = giftByTag(req);
     if (!pair) return { status: 404, body: { error: "This tag isn't from this year's draw" } };
     if (!pair.gifted_at) q("UPDATE pairs SET gifted_at = ? WHERE draw_id = ? AND santa_id = ?").run(now(), pair.draw_id, pair.santa_id);
-    return { body: { distribution: String(pair.draw_id), participantId: pair.receiver_id, alreadyGifted: Boolean(pair.gifted_at) } };
+    return { body: { alreadyGifted: Boolean(pair.gifted_at) } }; // no receiver here: their Santa may be standing at the desk
   })
 );
 
 app.post(
   "/api/gift-distribution/preview",
   ...hr((req) => {
+    const early = tooEarly();
+    if (early) return early;
     const pair = giftByTag(req);
     if (!pair) return { status: 404, body: { error: "This tag isn't from this year's draw" } };
     if (!pair.gifted_at) return { status: 409, body: { error: "This gift has not been handed over to HR yet" } };
@@ -679,6 +658,8 @@ app.post(
 app.post(
   "/api/gift-distribution/confirm",
   ...hr((req) => {
+    const early = tooEarly();
+    if (early) return early;
     const pair = giftByTag(req);
     if (!pair) return { status: 404, body: { error: "This tag isn't from this year's draw" } };
     if (!pair.gifted_at) return { status: 409, body: { error: "This gift has not been handed over to HR yet" } };
@@ -688,27 +669,17 @@ app.post(
   })
 );
 
-app.post(
-  "/api/hr/reveal-day",
-  ...hr((req) => {
-    const draw = activeDraw();
-    if (!draw) return { status: 409, body: { error: "Draw the pairs first" } };
-    const revealDay = req.body?.open === true ? now() : null;
-    q("UPDATE draws SET reveal_day = ? WHERE id = ?").run(revealDay, draw.id);
-    return { revealDay };
-  })
-);
-
-// ---------- public screens: counts only, until HR opens reveal day
+// ---------- public screen: counts, and names only for gifts already handed out. Never who gave what.
 app.get(
   "/api/tv",
   route(() => {
     const draw = activeDraw();
     if (!draw) return { total: 0, gifted: 0, delivered: 0, departments: [], recent: [], lastGifted: null };
-    const rows = q(`SELECT p.name, p.department, pr.gifted_at, pr.delivered_at FROM pairs pr JOIN people p ON p.id = pr.receiver_id WHERE pr.draw_id = ?`).all(draw.id);
+    const rows = q(`SELECT r.name, r.department, s.department AS santa_dept, pr.gifted_at, pr.delivered_at
+                    FROM pairs pr JOIN people r ON r.id = pr.receiver_id JOIN people s ON s.id = pr.santa_id WHERE pr.draw_id = ?`).all(draw.id);
     const departments = {};
     for (const r of rows) {
-      const name = r.department || "Other";
+      const name = r.santa_dept || "Other"; // the race is about who hands gifts in
       departments[name] ||= { name, total: 0, gifted: 0 };
       departments[name].total += 1;
       if (r.gifted_at) departments[name].gifted += 1;
@@ -725,29 +696,7 @@ app.get(
         .sort(newest("delivered_at"))
         .slice(0, 5)
         .map((r) => ({ name: r.name, department: r.department, at: r.delivered_at })),
-      lastGifted: lastGifted ? { department: lastGifted.department, at: lastGifted.gifted_at } : null,
-    };
-  })
-);
-
-app.get(
-  "/api/reveal",
-  route(() => {
-    const draw = activeDraw();
-    if (!draw?.reveal_day) return { open: false };
-    const pairs = q(`SELECT s.name AS santa_name, s.department AS santa_dept, r.name AS receiver_name, r.department AS receiver_dept,
-                     pr.santa_revealed_at, EXISTS (SELECT 1 FROM guesses g WHERE g.draw_id = pr.draw_id AND g.person_id = pr.receiver_id AND g.guessed_id = pr.santa_id) AS guessed
-                     FROM pairs pr JOIN people s ON s.id = pr.santa_id JOIN people r ON r.id = pr.receiver_id
-                     WHERE pr.draw_id = ? ORDER BY r.name`).all(draw.id);
-    return {
-      open: true,
-      pairs: pairs.map((p) => ({
-        santa: { name: p.santa_name, department: p.santa_dept },
-        receiver: { name: p.receiver_name, department: p.receiver_dept },
-        guessed: Boolean(p.guessed),
-        revealedEarly: Boolean(p.santa_revealed_at),
-      })),
-      leaderboard: leaderboard(draw.id),
+      lastGifted: lastGifted ? { department: lastGifted.santa_dept, at: lastGifted.gifted_at } : null,
     };
   })
 );

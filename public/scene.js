@@ -222,33 +222,123 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     },
   };
 
-  // ---------- the office tree (TV)
-  let ornaments = [];
-  const ornamentLit = [0xa8231c, 0xddb257, 0xf4ebda].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.3 }));
-  const ornamentDim = mat(0x2a4a3e);
-  const bigTree = new THREE.Group();
-  if (tv) {
-    const H = 12, R = 4.6;
-    bigTree.add(mesh(new THREE.CylinderGeometry(0.5, 0.6, 1.4, 7), trunk, 0, 0.7, 0));
-    for (let k = 0; k < 4; k++) bigTree.add(mesh(new THREE.ConeGeometry(R * (1 - k * 0.2), 4.2, 9), pine, 0, 3 + k * 2.4, 0));
-    bigTree.add(mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshStandardMaterial({ color: 0xffd36b, emissive: 0xffb020, emissiveIntensity: 2 }), 0, H + 0.6, 0));
-    bigTree.position.set(0, near.h(0, -2) - 0.2, -2); scene.add(bigTree);
-    const warm = new THREE.PointLight(0xffc27a, 80, 30, 2); warm.position.set(4, 10, 8); scene.add(warm);
-  }
-  function setOrnaments(total, lit) {
-    if (ornaments.length !== total) {
-      ornaments.forEach((o) => bigTree.remove(o));
-      ornaments = Array.from({ length: total }, (_, i) => {
-        const y = 2.2 + (i / Math.max(total, 1)) * 8.8, r = 4.6 * (1 - (y - 1) / 12) * 0.98 + 0.15, a = i * 2.4;
-        const o = mesh(new THREE.SphereGeometry(0.26, 12, 10), ornamentDim, Math.cos(a) * r, y, Math.sin(a) * r);
-        o.userData = { lit: false, pop: 0 }; bigTree.add(o); return o;
-      });
+  // ---------- the gift tree: the office TV, and the home page once HR has the first gift
+  // Built from ~1,900 small branches in one instanced mesh, so it looks full but costs one draw call.
+  const TREE_H = 12, TREE_R = 4.5, TIERS = 7;
+  const surface = (t) => TREE_R * Math.pow(1 - t, 0.9) * (0.8 + 0.26 * (1 - ((t * TIERS) % 1)));
+  const spread = (i) => { let r = 0, f = 0.5; for (let n = i + 1; n; n >>= 1, f /= 2) r += f * (n & 1); return r; }; // evenly filled at any count
+  const bigTree = new THREE.Group(), growing = [];
+  let treeLights = null, star = null, starLight = null, treeState = { total: -1, collected: -1 };
+  const LIGHTS = 190;
+  {
+    bigTree.visible = false; scene.add(bigTree);
+    const mound = mesh(new THREE.SphereGeometry(8, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xa9bbd0, { roughness: 1, flatShading: false }), 0, -2.2, 0);
+    mound.scale.y = 0.3; bigTree.add(mound);
+    bigTree.add(mesh(new THREE.CylinderGeometry(0.42, 0.6, 2, 9), trunk, 0, 1, 0));
+    bigTree.add(mesh(new THREE.ConeGeometry(TREE_R * 0.74, TREE_H - 1.6, 14), mat(0x0d2a20), 0, 1.4 + (TREE_H - 1.6) / 2, 0));
+    const COUNT = 1900, twig = new THREE.ConeGeometry(0.27, 1.15, 5); twig.translate(0, 0.35, 0);
+    const branches = new THREE.InstancedMesh(twig, mat(0xffffff, { roughness: 0.9 }), COUNT);
+    const o = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), tint = new THREE.Color();
+    for (let i = 0; i < COUNT; i++) {
+      const t = 1 - Math.sqrt(1 - ((i + 0.5) / COUNT) * 0.985), a = i * 2.39996 + rnd(-0.15, 0.15), r = surface(t) * rnd(0.72, 0.9);
+      o.position.set(Math.cos(a) * r, 1.5 + t * (TREE_H - 1.6), Math.sin(a) * r);
+      dir.set(Math.cos(a), -0.42 + t * 0.9, Math.sin(a)).normalize();
+      o.quaternion.setFromUnitVectors(up, dir); o.scale.setScalar((1.15 - t * 0.65) * rnd(0.85, 1.15)); o.updateMatrix();
+      branches.setMatrixAt(i, o.matrix);
+      if (Math.random() < 0.07) tint.setHSL(0.57, 0.25, rnd(0.6, 0.78)); else tint.setHSL(rnd(0.38, 0.44), rnd(0.55, 0.75), rnd(0.07, 0.17)); // a few snowy tips
+      branches.setColorAt(i, tint);
     }
-    ornaments.forEach((o, i) => {
-      const on = i < lit;
-      if (on && !o.userData.lit) o.userData.pop = 1;
-      o.userData.lit = on; o.material = on ? ornamentLit[i % 3] : ornamentDim;
-    });
+    bigTree.add(branches);
+
+    // fairy lights wound around the tree
+    const p = new Float32Array(LIGHTS * 3), c = new Float32Array(LIGHTS * 3);
+    for (let i = 0; i < LIGHTS; i++) { const t = (i / LIGHTS) * 0.95, a = t * 44, r = surface(t) * 0.9 + 0.6 - t * 0.2; p.set([Math.cos(a) * r, 1.45 + t * (TREE_H - 1.6), Math.sin(a) * r], i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    treeLights = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.62, map: glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    bigTree.add(treeLights);
+
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.36 : 0.86; shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    const sg = new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.08, bevelSegments: 2 }); sg.translate(0, 0, -0.08);
+    star = mesh(sg, new THREE.MeshStandardMaterial({ color: 0xffd36b, emissive: 0xffa51f, emissiveIntensity: 0.9, roughness: 0.35 }), 0, TREE_H + 0.45, 0);
+    bigTree.add(star);
+    starLight = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc860, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    starLight.position.copy(star.position); starLight.scale.setScalar(4.5); bigTree.add(starLight);
+    const warm = new THREE.PointLight(0xffd9a8, 120, 26, 2); warm.position.set(4, 7, 9); bigTree.add(warm);
+    const low = new THREE.PointLight(0xffc27a, 60, 16, 2); low.position.set(-3, 2.5, 8); bigTree.add(low);
+    if (tv) { bigTree.position.set(0, near.h(0, -2) + 1.9, -2); bigTree.scale.setScalar(0.88); } // clear of the ticker bar
+  }
+  const ornamentGeo = new THREE.SphereGeometry(0.31, 18, 14), boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const glossy = (c, e = 0.35) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.22, metalness: 0.25 });
+  const ornamentMats = [0xd8232a, 0xf2b632, 0xf7efe0, 0x2f78d6].map((c) => glossy(c));
+  const wraps = [0xd8232a, 0x1f9d58, 0xf2b632, 0x2f6fd8, 0xf7efe0, 0x8e3bb0].map((c) => glossy(c, 0.2)), bows = [0xffd166, 0xf7efe0, 0xd8232a, 0xffd166, 0xd8232a, 0xffd166].map((c) => glossy(c, 0.3));
+  const grow = (o, size, delay) => { o.userData = { size, s: 0, delay }; o.scale.setScalar(0.0001); bigTree.add(o); growing.push(o); };
+  const mix = (i, n) => { const v = Math.sin(i * 12.9898 + 4) * 43758.5453; return Math.floor((v - Math.floor(v)) * n); }; // spreads colours instead of grouping them
+  function addOrnament(i) {
+    const t = 0.03 + spread(i) * 0.85, a = i * 2.39996 + 1.2, r = surface(t) * 0.9 + 0.62 - t * 0.2;
+    grow(mesh(ornamentGeo, ornamentMats[mix(i, 4)], Math.cos(a) * r, 1.35 + t * (TREE_H - 1.6), Math.sin(a) * r), 1.12 - t * 0.35, i * 0.03);
+  }
+  // one wrapped present on the snow per collected gift, filling the front first
+  function addPresent(i) {
+    const layer = Math.floor(i / 18), j = i % 18, ring = j % 3, a = Math.PI * (0.5 + (spread(Math.floor(j / 3)) - 0.5) * 1.15 + (ring - 1) * 0.07), r = 3.2 + ring * 1.15 - layer * 0.35;
+    const w = 0.95 + ((i * 7) % 5) * 0.1, h = 0.7 + ((i * 11) % 4) * 0.16, g = new THREE.Group(), k = mix(i, wraps.length);
+    const part = (m, sx, sy, sz, y) => { const b = mesh(boxGeo, m, 0, y, 0); b.scale.set(sx, sy, sz); g.add(b); };
+    part(wraps[k], w, h, w, h / 2); part(bows[k], 0.18, h + 0.03, w + 0.03, h / 2); part(bows[k], w + 0.03, h + 0.03, 0.18, h / 2);
+    for (const d of [-1, 1]) { const loop = mesh(new THREE.TorusGeometry(0.17, 0.055, 6, 12), bows[k], d * 0.16, h + 0.12, 0); loop.rotation.z = d * 0.6; g.add(loop); }
+    g.position.set(Math.cos(a) * r, layer * 0.85 + snowAt(r), Math.sin(a) * r); g.rotation.y = i * 1.7;
+    grow(g, 1, i * 0.05);
+  }
+  const snowAt = (r) => -2.25 + 2.4 * Math.sqrt(1 - (r / 8) ** 2); // height of the little hill under the tree
+  const progress = () => (treeState.total > 0 ? Math.min(1, treeState.collected / treeState.total) : 0);
+  function setTree(total, collected) {
+    if (total === treeState.total && collected === treeState.collected) return;
+    const before = treeState.total === total ? treeState.collected : -1;
+    if (total !== treeState.total || collected < before) { growing.splice(0).forEach((o) => bigTree.remove(o)); treeState.made = { ornaments: 0, presents: 0 }; }
+    treeState = { total, collected, made: treeState.made };
+    const slots = Math.max(total, 48), ornaments = collected ? Math.max(4, Math.round(slots * progress())) : 0, presents = Math.min(collected, 54);
+    while (treeState.made.ornaments < ornaments) addOrnament(treeState.made.ornaments++);
+    while (treeState.made.presents < presents) addPresent(treeState.made.presents++);
+    const done = total > 0 && collected >= total;
+    star.material.emissiveIntensity = done ? 2.4 : 0.9; starLight.material.opacity = done ? 0.95 : 0.5; starLight.scale.setScalar(done ? 8 : 4.5);
+    if (before >= 0 && collected > before) { bigTree.localToWorld(burst.set(0, 5, 3)); emit(burst, 200, 4, FESTIVE); } // a gift just arrived
+  }
+  const burst = new THREE.Vector3();
+  // the home page gives a DOM box; the tree stands in it, and grows from half size to full size as gifts arrive
+  let treeBox = null, treeSize = 0;
+  const eye = new THREE.PerspectiveCamera(), ray = new THREE.Vector3();
+  const TREE_Z = 2;
+  function project(px, py, out) {
+    ray.set((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, 0.5).unproject(eye).sub(eye.position);
+    return out.copy(eye.position).addScaledVector(ray, (TREE_Z - eye.position.z) / ray.z);
+  }
+  const foot = new THREE.Vector3(), top = new THREE.Vector3();
+  function placeTree(still, dt, t) {
+    const box = tv ? null : treeBox?.();
+    bigTree.visible = treeState.collected > 0 || tv ? tv || Boolean(box) : false;
+    if (!bigTree.visible) return;
+    if (box) {
+      eye.fov = camera.fov; eye.aspect = camera.aspect; eye.position.copy(CAM); eye.lookAt(LOOK); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
+      const cx = box.left + box.width / 2;
+      project(cx, box.bottom - box.height * 0.1, foot); project(cx, box.top, top);
+      const fit = Math.min((top.y - foot.y) / (TREE_H + 2), ((top.y - foot.y) * (box.width / box.height)) / 10.4);
+      const goal = fit * (0.58 + 0.42 * Math.sqrt(progress()));
+      treeSize = still || !treeSize ? goal : treeSize + (goal - treeSize) * Math.min(1, dt * 2.5);
+      bigTree.position.copy(foot); bigTree.scale.setScalar(treeSize);
+    }
+    bigTree.rotation.y = still ? 0 : Math.sin(t * 0.22) * 0.16;
+    const col = treeLights.geometry.attributes.color, on = treeState.collected > 0 ? Math.max(0.35, progress()) : 0.12;
+    for (let i = 0; i < LIGHTS; i++) {
+      const lit = ((i * 37) % 100) / 100 < on ? (still ? 0.85 : 0.6 + 0.4 * Math.sin(t * 2.2 + i * 1.9)) : 0;
+      col.setXYZ(i, lit, lit * 0.74, lit * 0.36);
+    }
+    col.needsUpdate = true;
+    for (const o of growing) {
+      const d = o.userData;
+      if (d.delay > 0 && !still) { d.delay -= dt; continue; }
+      if (d.s === 1) continue;
+      d.s = still ? 1 : Math.min(1, d.s + dt * 1.8);
+      const k = d.s - 1; o.scale.setScalar(Math.max(0.0001, d.size * (1 + 2.7 * k * k * k + 1.7 * k * k))); // pops in with a small overshoot
+    }
   }
   function flyBy() { if (!tv) return; flyStart = null; sleigh.visible = true; pendingFly = true; }
   let pendingFly = false;
@@ -320,10 +410,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
       if (lidVel && !still) { lid.position.add(lidVel); lidVel.y -= 0.012; lid.rotation.x += 0.08; if (lid.position.y < -20) lidVel = null; }
     }
 
-    for (const o of ornaments) {
-      if (o.userData.pop > 0) o.userData.pop = still ? 0 : Math.max(0, o.userData.pop - dt);
-      o.scale.setScalar((o.userData.lit ? 1 : 0.55) * (1 + Math.sin(o.userData.pop * Math.PI) * 0.8));
-    }
+    placeTree(still, dt, t);
 
     const cx = still ? 0 : camX.step(), cy = still ? 0 : camY.step();
     camera.position.set(CAM.x + cx * 1.8, CAM.y - cy * 0.9, CAM.z); camera.lookAt(LOOK);
@@ -332,5 +419,5 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   }
   requestAnimationFrame(frame);
 
-  return { gift, setOrnaments, flyBy };
+  return { gift, setTree, flyBy, standTreeIn: (box) => { treeBox = box; } };
 }

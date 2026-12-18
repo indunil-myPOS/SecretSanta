@@ -91,11 +91,11 @@ function showLanding(d) {
 
 function render() {
   const s = stats;
-  world.setOrnaments(s.total, s.gifted);
+  world.setTree(s.total, s.gifted);
   $('#gifted').textContent = s.gifted;
   $('#total').textContent = s.total;
   const left = s.total - s.gifted;
-  $('#count-sub').textContent = left > 0 ? `Every gift HR receives lights up an ornament. ${left} Santa${left === 1 ? '' : 's'} still to go.` : 'Every gift is under the tree!';
+  $('#count-sub').textContent = left > 0 ? `Every gift HR receives lands under the tree. ${left} Santa${left === 1 ? '' : 's'} still to go.` : 'Every gift is under the tree!';
   $('#gifted-bar').style.width = s.total ? `${(s.gifted / s.total) * 100}%` : '0';
   $('#departments').replaceChildren(...s.departments.slice(0, 6).map((d) => {
     const li = document.createElement('li'), head = document.createElement('div'), name = document.createElement('b'), n = document.createElement('span'), bar = document.createElement('div'), fill = document.createElement('i');
@@ -104,7 +104,7 @@ function render() {
     li.append(head, bar); return li;
   }));
   if (s.lastGifted) {
-    $('#ticker-msg').textContent = s.lastGifted.department ? `A gift for someone in ${titleCase(s.lastGifted.department)} just landed under the tree` : 'A new gift just landed under the tree';
+    $('#ticker-msg').textContent = s.lastGifted.department ? `A Santa from ${titleCase(s.lastGifted.department)} just put a gift under the tree` : 'A new gift just landed under the tree';
     $('#ticker-ago').textContent = ago(s.lastGifted.at);
   }
 }
