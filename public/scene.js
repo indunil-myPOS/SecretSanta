@@ -11,10 +11,41 @@ export const spring = (k = 0.08, d = 0.82) => ({
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
+// Quality steps down by itself when the computer can't keep up: fewer pixels first, then less snow, then extras.
+// ratio = how many pixels are drawn, lite = turn off the costly page effects, fps = a cap, still = a picture that is only redrawn when something changes.
+const QUALITY = [
+  { ratio: 2, snow: 2400, elves: 4 },
+  { ratio: 1, snow: 1400, elves: 4 },
+  { ratio: 0.75, snow: 800, elves: 3, lite: true },
+  { ratio: 0.55, snow: 350, elves: 2, lite: true, fps: 30 },
+  { ratio: 0.75, snow: 350, elves: 1, lite: true, still: true },
+];
+function firstGuess() {
+  const asked = new URLSearchParams(location.search).get('quality'); // ?quality=0 (best) to 4 (still picture) pins it, for testing
+  if (/^[0-4]$/.test(asked)) return { level: Number(asked), pinned: true };
+  const last = Number(sessionStorage.getItem('quality')) || 0;
+  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  return { level: Math.max(last, weak ? 1 : 0), pinned: false };
+}
+// No 3D on this computer: everything else on the page still has to work
+function plainScene(canvas) {
+  canvas.style.background = 'radial-gradient(ellipse 80% 24% at 72% 104%, #4d6b8c 98%, transparent), radial-gradient(ellipse 90% 30% at 15% 106%, #35506f 98%, transparent), linear-gradient(#050c18, #1d3b62)';
+  document.documentElement.classList.add('lite');
+  const no = () => {};
+  return { gift: { show: no, hide: no, tear: no, open: no }, setTree: no, flyBy: no, standTreeIn: no, turnTree: no, pokeTree: no, holdTree: no, elvesSay: no, sleepWhen: no, quality: () => 'no 3D' };
+}
+
 export function createScene(canvas, { mode = 'hero' } = {}) {
   const tv = mode === 'tv';
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  let { level, pinned } = firstGuess(), renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: level < 2, powerPreference: 'high-performance' }); }
+  catch { return plainScene(canvas); }
+  if (!pinned) { // no graphics card: the processor would have to draw every pixel, so go straight to the still picture
+    const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+    if (/swiftshader|llvmpipe|software|basic render/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '')) level = QUALITY.length - 1;
+  }
+  const isStill = () => reduceMotion.matches || Boolean(QUALITY[level].still);
+  let dirty = true; // the still picture needs drawing again
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x0d1d33, 40, 150);
@@ -102,7 +133,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   }
 
   // ---------- the sleigh (built facing +z)
-  const sleighRig = new THREE.Group();
+  const sleighRig = new THREE.Group(), lamps = [];
   const red = mat(0xb3261e, { roughness: 0.5 }), gold = mat(0xe9b949, { metalness: 0.6, roughness: 0.35 });
   {
     const s = new THREE.Shape();
@@ -129,7 +160,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     sleighRig.add(mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), mat(0x1f6b45), 0.35, 1.75, -1.0));
     sleighRig.add(mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), mat(0xe9b949), -0.3, 1.85, -1.15));
     sleighRig.add(mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd28a }), 0.62, 1.4, 1.55));
-    const lantern = new THREE.PointLight(0xffb763, 30, 12, 2); lantern.position.set(0.62, 1.5, 1.6); sleighRig.add(lantern);
+    const lantern = new THREE.PointLight(0xffb763, 30, 12, 2); lamps.push(lantern); lantern.position.set(0.62, 1.5, 1.6); sleighRig.add(lantern);
   }
   const legs = [];
   function reindeer(z, lead, phase) {
@@ -147,7 +178,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
       const geo = new THREE.CylinderGeometry(0.05, 0.04, 0.65, 5); geo.translate(0, -0.32, 0);
       const leg = mesh(geo, dark, x, 0.8, zz); legs.push({ leg, ph: ph + phase }); g.add(leg);
     }
-    if (lead) { const nose = new THREE.PointLight(0xff3020, 6, 4, 2); nose.position.set(0, 1.52, 1.25); g.add(nose); }
+    if (lead) { const nose = new THREE.PointLight(0xff3020, 6, 4, 2); lamps.push(nose); nose.position.set(0, 1.52, 1.25); g.add(nose); }
     g.position.z = z; sleighRig.add(g);
   }
   reindeer(3.1, false, 0); reindeer(5.1, true, 1.2);
@@ -172,6 +203,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   let pNext = 0;
   const GOLD = [1, 0.78, 0.4], FESTIVE = [[1, 0.25, 0.2], [1, 0.8, 0.35], [0.5, 1, 0.6], [1, 1, 1]];
   function emit(at, count, speed, palette) {
+    if (QUALITY[level].still) return;
     for (let k = 0; k < count; k++) {
       const i = pNext; pNext = (pNext + 1) % N;
       pPos.set([at.x + rnd(-0.4, 0.4), at.y + rnd(-0.3, 0.3), at.z + rnd(-0.4, 0.4)], i * 3);
@@ -208,17 +240,19 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   let lidVel = null;
   const giftTop = new THREE.Vector3();
   const gift = {
-    show() { giftGroup.visible = true; giftScale.target = 1; giftLight.intensity = 170; lidVel = null; lid.position.set(0, 2.62, 0); lid.rotation.set(0, 0, 0); setPaper(0xe3262c); },
-    hide() { giftScale.target = 0; giftLight.intensity = 0; },
+    show() { dirty = true; giftGroup.visible = true; giftScale.target = 1; giftLight.intensity = 170; lidVel = null; lid.visible = true; lid.position.set(0, 2.62, 0); lid.rotation.set(0, 0, 0); setPaper(0xe3262c); },
+    hide() { dirty = true; giftScale.target = 0; giftLight.intensity = 0; },
     tear(color) {
+      dirty = true;
       setPaper(color);
       giftWob.vel += 0.35;
       giftGroup.localToWorld(giftTop.set(0, 2.6, 0)); emit(giftTop, 60, 2.2, FESTIVE);
     },
     open() {
+      dirty = true;
       lidVel = new THREE.Vector3(rnd(-0.04, 0.04), 0.32, 0.06);
       giftGroup.localToWorld(giftTop.set(0, 2.8, 0)); emit(giftTop, 160, 3.2, FESTIVE);
-      if (reduceMotion.matches) lid.visible = false;
+      if (isStill()) lid.visible = false;
     },
   };
 
@@ -297,6 +331,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   const progress = () => (treeState.total > 0 ? Math.min(1, treeState.collected / treeState.total) : 0);
   function setTree(total, collected) {
     if (total === treeState.total && collected === treeState.collected) return;
+    dirty = true;
     const before = treeState.total === total ? treeState.collected : -1;
     if (total !== treeState.total || collected < before) { growing.splice(0).forEach((o) => spin.remove(o)); treeState.made = { ornaments: 0, presents: 0 }; presents.length = 0; }
     treeState = { total, collected, made: treeState.made };
@@ -391,7 +426,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
 
   // ---------- turning the tree by hand, and poking the presents
   let yaw = 0, yawVel = 0, held = false, idle = 99;
-  const turnTree = (rad) => { yaw += rad; yawVel = rad; idle = 0; };
+  const turnTree = (rad) => { dirty = true; yaw += rad; yawVel = rad; idle = 0; };
   function pokeTree() { // a random present jumps
     idle = 0;
     const near = presents.filter((p) => p.userData.s === 1); if (!near.length) return;
@@ -425,7 +460,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     else if (!held && idle > 12 && !still) yaw += (Math.round(yaw / (Math.PI * 2)) * Math.PI * 2 - yaw) * Math.min(1, dt * 1.2); // drifts back to the front
     spin.rotation.y = yaw + (still ? 0 : Math.sin(t * 0.22) * 0.16);
     for (const p of presents) { const d = p.userData; if (d.hop <= 0) continue; d.hop = Math.max(0, d.hop - dt * 1.3); p.position.y = d.ground + (still ? 0 : Math.abs(Math.sin(d.hop * Math.PI * 2)) * d.hop * 1.3); p.rotation.z = still ? 0 : Math.sin(d.hop * 22) * 0.16 * d.hop; }
-    for (const e of elves) if (treeState.collected > 0) moveElf(e, dt, still);
+    elves.forEach((e, i) => { if (treeState.collected > 0 && (i < QUALITY[level].elves || e.act)) moveElf(e, dt, still); });
     const col = treeLights.geometry.attributes.color, on = treeState.collected > 0 ? Math.max(0.35, progress()) : 0.12;
     for (let i = 0; i < LIGHTS; i++) {
       const lit = ((i * 37) % 100) / 100 < on ? (still ? 0.85 : 0.6 + 0.4 * Math.sin(t * 2.2 + i * 1.9)) : 0;
@@ -453,7 +488,33 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     camera.aspect = (canvas.clientWidth || innerWidth) / (canvas.clientHeight || innerHeight);
     camera.fov = camera.aspect < 1 ? 62 : 45; camera.updateProjectionMatrix();
   }
-  addEventListener('resize', resize); resize();
+  addEventListener('resize', resize);
+  function setQuality(next) {
+    level = next;
+    const q = QUALITY[level];
+    renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio)); resize(); dirty = true;
+    snowGeo.setDrawRange(0, q.snow);
+    for (const l of lamps) l.visible = !q.lite;
+    document.documentElement.classList.toggle('lite', Boolean(q.lite));
+    if (!pinned) sessionStorage.setItem('quality', level);
+  }
+  setQuality(level);
+  for (const type of ['resize', 'scroll']) addEventListener(type, () => { dirty = true; }, { passive: true });
+  // Watches the real frame rate and steps down when it stays under 42 a second. It never steps back up by itself,
+  // so the picture doesn't keep changing; a new browser session starts fresh.
+  let lastFrame = 0, slowSum = 0, slowCount = 0, settle = performance.now() + 2500;
+  function watchSpeed(now) {
+    const gap = now - lastFrame; lastFrame = now;
+    if (pinned || QUALITY[level].still || now < settle) { slowSum = slowCount = 0; return; }
+    slowSum += gap; slowCount += 1;
+    if (slowSum < 1500) return;
+    const speed = (slowCount * 1000) / slowSum;
+    // very slow: jump straight to the light version; still crawling there: stop animating
+    if (level === 3 ? speed < 20 : speed < 42) { setQuality(level === 3 ? 4 : speed < 15 ? 3 : level + 1); settle = now + 1200; }
+    slowSum = slowCount = 0;
+  }
+  document.addEventListener('visibilitychange', () => { settle = performance.now() + 1500; }); // coming back from another tab isn't slowness
+  let asleep = () => false, drawn = 0;
 
   const tangent = new THREE.Vector3(), ahead = new THREE.Vector3(), emitAt = new THREE.Vector3();
   function placeSleigh(u, t) {
@@ -466,9 +527,15 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
 
   let nextStar = rnd(4, 12), shoot = null;
   const clock = new THREE.Clock();
-  function frame() {
-    const still = reduceMotion.matches;
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime + 29;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (asleep()) { if (onSay) onSay(''); lastFrame = now; settle = now + 500; return; } // scrolled out of sight: draw nothing
+    watchSpeed(now);
+    if (QUALITY[level].fps && now - drawn < 1000 / QUALITY[level].fps - 4) return;
+    if (QUALITY[level].still && !dirty && now - drawn < 1500) return;
+    drawn = now; dirty = false;
+    const still = isStill();
+    const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime + 29;
 
     if (pendingFly) { flyStart = t; pendingFly = false; }
     if (sleigh.visible) {
@@ -494,7 +561,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = true;
 
     if (!still) {
-      for (let i = 0; i < SNOW; i++) {
+      for (let i = 0; i < QUALITY[level].snow; i++) {
         const j = i * 3;
         sPos[j + 1] -= sSpd[i] * dt; sPos[j] += Math.sin(t * 0.7 + i) * 0.004;
         if (sPos[j + 1] < -5) sPos[j + 1] = 32;
@@ -521,9 +588,8 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     }
     if (shoot) { shoot.t += dt; emitAt.set(shoot.x + shoot.dx * shoot.t, shoot.y - 5 * shoot.t, -14); emit(emitAt, 5, 0.15, [[1, 1, 1], [0.8, 0.9, 1]]); if (shoot.t > 0.8) shoot = null; }
     renderer.render(scene, camera);
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  return { gift, setTree, flyBy, standTreeIn: (box) => { treeBox = box; }, turnTree, pokeTree, holdTree: (on) => { held = on; if (on) yawVel = 0; }, elvesSay: (list, show) => { lines = list; onSay = show; } };
+  return { sleepWhen: (test) => { asleep = test; }, quality: () => level, gift, setTree, flyBy, standTreeIn: (box) => { treeBox = box; }, turnTree, pokeTree, holdTree: (on) => { held = on; if (on) yawVel = 0; }, elvesSay: (list, show) => { lines = list; onSay = show; } };
 }

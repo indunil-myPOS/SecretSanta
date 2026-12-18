@@ -31,6 +31,11 @@ html,body{margin:0;background:var(--night);color:var(--cream);font-family:'Hanke
 .grain{position:fixed;inset:-50%;width:200%;height:200%;pointer-events:none;opacity:.07;z-index:3;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   animation:grain .9s steps(6) infinite}
+/* set by scene.js on computers that struggle */
+.lite .grain,.lite .glow{display:none}
+.lite *{backdrop-filter:none!important}
+.lite .pill,.lite .tree-count{background:rgba(6,16,31,.85)}
+.lite .bulbs i.on{animation:none}
 @keyframes grain{0%,100%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}}
 
 header{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:22px 40px}
@@ -1168,7 +1173,7 @@ function renderJoined({ total, joined }) {
 }
 
 // ---------- the tree: drag to spin, tap for a surprise, and elves who come and go as they please
-let treeTouched = false;
+let treeTouched = world.quality() === 'no 3D'; // no tree to drag: show the countdown instead of the hint
 {
   const spot = $('#tree-spot'); let x = 0, moved = 0, down = false;
   spot.addEventListener('pointerdown', (e) => { down = true; moved = 0; x = e.clientX; spot.setPointerCapture(e.pointerId); spot.classList.add('held'); world.holdTree(true); });
@@ -1212,6 +1217,7 @@ async function loadEvent() {
   $('#tree-count').replaceChildren(count, collected === total ? ` gift${total === 1 ? '' : 's'}. Every one is under the tree!` : ` of ${total} gifts under the tree`);
   world.setTree(total, collected);
 }
+world.sleepWhen(() => !document.body.classList.contains('gaming') && $('.hero').getBoundingClientRect().bottom < 0);
 world.standTreeIn(() => {
   const spot = $('#tree-spot');
   if (document.body.classList.contains('gaming') || !spot.offsetParent) return null;
