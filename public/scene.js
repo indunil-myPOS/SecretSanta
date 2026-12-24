@@ -485,7 +485,7 @@ export function createScene(canvas, { mode = 'hero', onFound = () => {}, onTime 
     for (const { leg, ph } of legs) leg.rotation.x = Math.sin(t * 11 + ph) * 0.7;
   }
 
-  let nextStar = rnd(4, 12), shoot = null, tick = 0;
+  let nextStar = rnd(4, 12), shoot = null, tick = 0, snowUp = 0;
   const clock = new THREE.Clock();
   function frame(now) {
     requestAnimationFrame(frame);
@@ -515,10 +515,11 @@ export function createScene(canvas, { mode = 'hero', onFound = () => {}, onTime 
     sparks.step(dt, t); puffs.step(dt, t); flares?.step(dt, t);
 
     if (!still) {
+      snowUp -= dt;
       for (let i = 0; i < QUALITY[level].snow; i++) {
         const j = i * 3;
-        sPos[j + 1] -= sSpd[i] * dt; sPos[j] += Math.sin(t * 0.7 + i) * 0.004;
-        if (sPos[j + 1] < -5) sPos[j + 1] = 32;
+        sPos[j + 1] -= sSpd[i] * dt * (snowUp > 0 ? -3 : 1); sPos[j] += Math.sin(t * 0.7 + i) * 0.004;
+        if (sPos[j + 1] < -5) sPos[j + 1] = 32; else if (sPos[j + 1] > 32) sPos[j + 1] = -5;
       }
       snowGeo.attributes.position.needsUpdate = true;
     }
@@ -547,6 +548,6 @@ export function createScene(canvas, { mode = 'hero', onFound = () => {}, onTime 
 
   // poking the world itself: the page passes on clicks and drags that landed on the sky or the snow
   const wake = (f) => (...a) => { dirty = true; return f(...a, innerWidth, innerHeight); };
-  const world = { poke: wake(valley.poke), under: wake(valley.under), dragOrb: wake(valley.dragOrb), drag: valley.drag, hour: valley.hour, isDay: valley.isDay, setHour: (h) => { dirty = true; valley.setHour(h); }, goTo: (h) => { dirty = true; valley.goTo(h); }, pause: valley.pause, show: valley.show, party: valley.party };
+  const world = { poke: wake(valley.poke), under: wake(valley.under), dragOrb: wake(valley.dragOrb), drag: valley.drag, hour: valley.hour, isDay: valley.isDay, setHour: (h) => { dirty = true; valley.setHour(h); }, goTo: (h) => { dirty = true; valley.goTo(h); }, pause: valley.pause, show: valley.show, egg: (name) => { dirty = true; if (name === 'snowUp') snowUp = 12; else valley.egg(name); } };
   return { valley: world, sleepWhen: (test) => { asleep = test; }, quality: () => level, gift, setTree, flyBy, standTreeIn: (box) => { treeBox = box; }, turnTree, pokeTree, holdTree: (on) => { held = on; if (on) yawVel = 0; }, elvesSay: (list, show) => { lines = list; onSay = show; } };
 }

@@ -280,6 +280,7 @@ export function createValley({ scene, camera, CAM, tv, mat, mesh, glowTex, spark
   }
   function tickSanta(dt, t) {
     const s = santa, { g, body, legs, arms, head, hat } = s;
+    s.giant = Math.max(0, (s.giant || 0) - dt); s.size = still ? (s.giant ? 1 : 0) : clamp((s.size || 0) + (s.giant ? dt : -dt) * 1.6, 0, 1); g.scale.setScalar(1.18 * (1 + 1.15 * smooth(s.size)));
     if (still) { g.visible = true; g.position.set(camera.aspect < 1 ? 0 : -1, near.h(-1, -3.5), -3.5); arms[1].rotation.z = 2.6; return; }
     if (s.state === 'away') { s.wait -= dt; if (s.wait < 0 && rush === null) startSanta(); return; }
     s.t += dt;
@@ -507,10 +508,11 @@ export function createValley({ scene, camera, CAM, tv, mat, mesh, glowTex, spark
   }
 
   // ---------- once a frame
-  let nextLuck = 7;
+  let nextLuck = 7, whirl = 0;
   function update(dt, t, isStill) {
     still = isStill;
     if (rush !== null) { const left = (rush - hour + 24) % 24, step = Math.min(left, dt * 11); hour = (hour + (still ? left : step)) % 24; if (left - step < 0.01 || still) { rush = null; const f = then; then = null; f?.(); } }
+    else if (whirl > 0 && !still) { const step = Math.min(whirl, dt * 11); whirl -= step; hour = (hour + step) % 24; }
     else if (!tv && !paused && !dragging && !still) hour = (hour + (dt * 24) / DAY_SECONDS) % 24;
     flash = Math.max(0, flash - dt * 1.8); auroraFor -= dt; au.t.value = t; applySky(); for (const h of houses) tickHouse(h, dt, t);
     if (speech && (speech.left -= dt) < 0) speech = null;
@@ -525,6 +527,14 @@ export function createValley({ scene, camera, CAM, tv, mat, mesh, glowTex, spark
     pines.forEach((p, i) => { if (p.shake <= 0) return; p.shake = Math.max(0, p.shake - dt * 1.1); placePine(i); forest.instanceMatrix.needsUpdate = true; });
     if ((nextLuck -= dt) < 0) { nextLuck = rnd(5, 13); const night = hour > 19.5 || hour < 4.5; pick(night ? [() => { auroraFor = 12; }, () => firework(rnd(-22, 22), rnd(12, 22), -70), () => { pick(houses).party = 4; }, () => {}] : [() => flock.start(V(rnd(-30, 30), rnd(6, 16), -60)), () => { pines[Math.floor(rnd(0, 60))].shake = 0.6; }, () => {}])(); }
   }
+
+  // ---------- easter eggs: nothing on the page mentions how to set these off
+  const eggs = {
+    giant() { santa.giant = 14; startSanta(true); say(santa.g, 5, 'HO! HO! HO!', 4); sound('boom'); },
+    rain() { for (let i = 0; i < 10; i++) setTimeout(() => parcel(V(rnd(-13, 13) * Math.min(1, camera.aspect), rnd(13, 19), rnd(-12, -6)), V(rnd(-1, 1), 0, 0)), i * 260); sound('reveal'); },
+    whirl() { whirl = 72; sound('whistle'); }, // three whole days in a few seconds
+    midnight() { houses.forEach((h) => { h.party = 9; }); auroraFor = 14; showOff(); },
+  };
 
   // "show me": brings a secret out, whatever the time of day
   const NEED = { sun: 'day', balloon: 'day', moon: 'night', owl: 'night', firework: 'night' };
@@ -541,9 +551,9 @@ export function createValley({ scene, camera, CAM, tv, mat, mesh, glowTex, spark
   function tickRing(dt) { if (!ringOn) return; ringT += dt; ring.visible = ringT < 4.5; if (!ring.visible) { ringOn = null; return; } ringOn.getWorldPosition(ring.position); if (ringOn !== sun && ringOn !== moon) ring.position.y += 1.8; const d = ring.position.distanceTo(camera.position); ring.scale.setScalar(d * (0.19 + 0.025 * Math.sin(ringT * 6))); ring.material.opacity = Math.min(1, ringT * 4, (4.5 - ringT) * 2); }
 
   return {
-    near, pokable, parcel, say, found, party: showOff, show, under, poke, dragOrb,
+    near, pokable, parcel, say, found, show, under, poke, dragOrb,
     update(dt, t, s) { update(dt, t, s); tickRing(dt); },
-    speech: () => speech, setSleigh: (o) => { sleighAt = o; },
+    speech: () => (speech?.obj === santa.g ? { ...speech, up: (speech.up * santa.g.scale.y) / 1.18 } : speech), egg: (name) => eggs[name](), setSleigh: (o) => { sleighAt = o; },
     drag(on) { dragging = on ? (isDay() ? 'sun' : 'moon') : false; },
     setHour(h) { hour = ((h % 24) + 24) % 24; rush = null; then = null; }, goTo(h, f) { rush = h; then = f || null; }, isDay, hour: () => hour,
     pause(on) { paused = on; }, shadows(on) { key.castShadow = on; },

@@ -82,7 +82,7 @@ header{display:grid!important;grid-template-columns:1fr minmax(0,380px) 1fr}
 @keyframes grain{0%,100%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}}
 
 header{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:22px 40px}
-.brand{font-family:var(--display);font-size:21px;display:flex;align-items:center;gap:10px}
+.brand{user-select:none;-webkit-user-select:none;font-family:var(--display);font-size:21px;display:flex;align-items:center;gap:10px}
 .pill{color:inherit;border:0;font:inherit;text-decoration:none;font-size:14px;font-weight:600;min-height:44px;padding:0 16px;border-radius:999px;background:color-mix(in srgb,var(--sky) 62%,transparent);backdrop-filter:blur(10px);cursor:pointer;white-space:nowrap;transition:background-color .2s,transform .16s cubic-bezier(.23,1,.32,1)}
 .pill:active{transform:scale(.97)}
 @media (hover:hover){.pill:hover{background:color-mix(in srgb,var(--sky) 88%,transparent)}}
@@ -648,7 +648,7 @@ const got = new Set((localStorage.getItem('secrets') || '').split(',').filter((k
 let newsTimer = 0;
 function secretsLabel(text) { const l = $('#secrets-label'); if (text) { l.textContent = text; return; } const b = document.createElement('b'); b.textContent = `${got.size}/${ALL}`; l.replaceChildren('Secrets ', b); }
 function renderSecrets() {
-  $('#secrets-lede').textContent = got.size === ALL ? 'You found every single one. Santa is impressed. Choose any to see it again.' : `${ALL} things in this valley do something when you poke them. You’ve found ${got.size}. Stuck? Choose a clue and I’ll point.`;
+  $('#secrets-lede').textContent = got.size === ALL ? 'You found every single one. Santa is impressed. Choose any to see it again. Five more are hidden, and there are no clues for those.' : `${ALL} things in this valley do something when you poke them. You’ve found ${got.size}. Stuck? Choose a clue and I’ll point. Five more are hidden, and I’m not helping with those.`;
   $('#secrets-list').replaceChildren(...Object.entries(SECRETS).map(([id, [name, clue]]) => {
     const li = document.createElement('li'), b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span'), has = got.has(id);
     b.type = 'button'; li.className = has ? 'got' : ''; a.textContent = has ? name : clue; c.textContent = has ? 'Again' : 'Show me'; b.append(a, c); li.append(b);
@@ -664,7 +664,7 @@ function foundSecret(id) {
   secretsLabel(text); $('#secrets-news').textContent = `${text} ${got.size} of ${ALL}.`;
   const b = $('#secrets-btn'); b.classList.remove('new'); void b.offsetWidth; b.classList.add('new');
   clearTimeout(newsTimer); newsTimer = setTimeout(() => secretsLabel(), all ? 7000 : 2800);
-  if (all) world.valley.goTo(21), setTimeout(() => world.valley.party(), 1600);
+  if (all) world.valley.goTo(21), setTimeout(() => world.valley.egg('midnight'), 1600);
 }
 let clockHeld = false, clockAt = 0;
 function showTime(hour, day) { // called every frame, so it only touches the page when something changed
@@ -681,7 +681,22 @@ else {
   const setHeld = (on) => { held = on; v.pause(on); hold.setAttribute('aria-pressed', on); hold.setAttribute('aria-label', on ? 'Let time run' : 'Stop time'); };
   hold.addEventListener('click', () => setHeld(!held));
   clock.addEventListener('input', () => { clockHeld = true; v.setHour(Math.min(23.95, Number(clock.value))); v.pause(true); });
-  clock.addEventListener('change', () => { clockHeld = false; v.pause(held); });
+  clock.addEventListener('change', () => { clockHeld = false; v.pause(held); if (Number(clock.value) < 0.17) hatch('midnight'); });
+  // easter eggs. If you are reading this, you found the cheat sheet. Don't tell the others.
+  const EGGS = { giant: 'Giant Santa', rain: 'Raining presents', whirl: 'Open 24x7', midnight: 'Midnight party', snowUp: 'Upside-down snow' }, WORDS = { hohoho: 'giant', mypos: 'rain', '24x7': 'whirl' };
+  let typed = '', taps = 0, tapped = 0;
+  function hatch(id) {
+    scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' }); v.egg(id); effect('bell');
+    secretsLabel(`Hidden: ${EGGS[id]}`); $('#secrets-news').textContent = `You found a hidden one: ${EGGS[id]}.`;
+    clearTimeout(newsTimer); newsTimer = setTimeout(() => secretsLabel(), 3500);
+  }
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !/^[a-z0-9]$/i.test(e.key) || e.target.closest?.('input,textarea') || document.body.classList.contains('gaming')) return;
+    typed = (typed + e.key.toLowerCase()).slice(-8);
+    for (const [word, id] of Object.entries(WORDS)) if (typed.endsWith(word)) { typed = ''; hatch(id); }
+  });
+  $('.brand').addEventListener('click', () => { taps = Date.now() - tapped < 900 ? taps + 1 : 1; tapped = Date.now(); if (taps === 5) { taps = 0; hatch('snowUp'); } });
+  console.log('%cHo ho ho! Santa sees you looking in here.', 'font:20px Georgia;color:#A8231C'); console.log('Try typing what he says. Or the names of two companies that never sleep.');
   // poke anything, drag the sun and the moon
   let drag = false, moved = 0, lx = 0, ly = 0, looked = 0;
   sky.addEventListener('pointerdown', (e) => { if (e.button) return; moved = 0; lx = e.clientX; ly = e.clientY; if (v.under(e.clientX, e.clientY).kind === 'orb') { drag = true; sky.setPointerCapture(e.pointerId); } });
