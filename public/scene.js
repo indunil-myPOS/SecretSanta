@@ -1,5 +1,6 @@
-// Shared three.js night scene: the landing page (mode "hero") and the office TV (mode "tv").
+// Shared three.js scene: the landing page (mode "hero") and the office TV (mode "tv"). The valley around it is in valley.js.
 import * as THREE from 'three';
+import { createValley } from './valley.js';
 
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -14,7 +15,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 // Quality steps down by itself when the computer can't keep up: fewer pixels first, then less snow, then extras.
 // ratio = how many pixels are drawn, lite = turn off the costly page effects, fps = a cap, still = a picture that is only redrawn when something changes.
 const QUALITY = [
-  { ratio: 2, snow: 2400, elves: 4 },
+  { ratio: 1.5, snow: 2000, elves: 4 },
   { ratio: 1, snow: 1400, elves: 4 },
   { ratio: 0.75, snow: 800, elves: 3, lite: true },
   { ratio: 0.55, snow: 350, elves: 2, lite: true, fps: 30 },
@@ -32,10 +33,10 @@ function plainScene(canvas) {
   canvas.style.background = 'radial-gradient(ellipse 80% 24% at 72% 104%, #4d6b8c 98%, transparent), radial-gradient(ellipse 90% 30% at 15% 106%, #35506f 98%, transparent), linear-gradient(#050c18, #1d3b62)';
   document.documentElement.classList.add('lite');
   const no = () => {};
-  return { gift: { show: no, hide: no, tear: no, open: no }, setTree: no, flyBy: no, standTreeIn: no, turnTree: no, pokeTree: no, holdTree: no, elvesSay: no, sleepWhen: no, quality: () => 'no 3D' };
+  return { gift: { show: no, hide: no, tear: no, open: no }, setTree: no, flyBy: no, standTreeIn: no, turnTree: no, pokeTree: no, holdTree: no, elvesSay: no, sleepWhen: no, valley: null, quality: () => 'no 3D' };
 }
 
-export function createScene(canvas, { mode = 'hero' } = {}) {
+export function createScene(canvas, { mode = 'hero', onFound = () => {}, onTime = () => {}, sound = () => {} } = {}) {
   const tv = mode === 'tv';
   let { level, pinned } = firstGuess(), renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: level < 2, powerPreference: 'high-performance' }); }
@@ -46,12 +47,13 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   }
   const isStill = () => reduceMotion.matches || Boolean(QUALITY[level].still);
   let dirty = true; // the still picture needs drawing again
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.92;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x0d1d33, 40, 150);
+  scene.fog = new THREE.Fog(0x0d1d33, 42, 190);
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
   const CAM = tv ? new THREE.Vector3(0, 1.5, 24) : new THREE.Vector3(0, 4, 24);
-  const LOOK = tv ? new THREE.Vector3(0, 2.2, 0) : new THREE.Vector3(0, 6.5, 0);
+  const LOOK = tv ? new THREE.Vector3(0, 2.2, 0) : new THREE.Vector3(0, 5.4, 0);
 
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85, ...extra });
   const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); return o; };
@@ -63,74 +65,41 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     return new THREE.CanvasTexture(c);
   })();
 
-  // ---------- sky, moon, stars
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(220, 32, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(0x040b18) }, bottom: { value: new THREE.Color(0x24405c) } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y*2.2+0.1,0.,1.); gl_FragColor = vec4(mix(bottom,top,pow(h,.8)),1.); }',
-  })));
-  const moon = mesh(new THREE.SphereGeometry(5, 32, 16), new THREE.MeshBasicMaterial({ color: 0xfff1cf, fog: false }), 22, 46, -130);
-  scene.add(moon);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffe2a8, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
-  halo.position.copy(moon.position); halo.scale.setScalar(60); scene.add(halo);
-  {
-    const n = 1100, p = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const th = Math.random() * Math.PI * 2, ph = Math.random() * 1.2;
-      p.set([200 * Math.sin(ph) * Math.cos(th), 200 * Math.cos(ph), 200 * Math.sin(ph) * Math.sin(th)], i * 3);
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, map: glowTex, color: 0xfff6e0, transparent: true, depthWrite: false, fog: false })));
+  // ---------- particles: small bright sparks, and big soft puffs for snow and smoke
+  function particles(N, size, fade, twinkle, bright) {
+    const pos = new Float32Array(N * 3), col = new Float32Array(N * 4), vel = new Float32Array(N * 3), life = new Float32Array(N), full = new Float32Array(N), drop = new Float32Array(N);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    const dots = new THREE.Points(geo, new THREE.PointsMaterial({ size, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: !bright, blending: bright ? THREE.AdditiveBlending : THREE.NormalBlending })); dots.frustumCulled = false; scene.add(dots);
+    let next = 0;
+    return {
+      emit(at, count, speed, { palette = [GOLD], drop: g = 0.8, spread = 0.4, life: l = 0, ball = false } = {}) {
+        if (isStill()) return;
+        for (let k = 0; k < count; k++) {
+          const i = next; next = (next + 1) % N;
+          let x = rnd(-1, 1), y = ball ? rnd(-1, 1) : rnd(-0.6, 1.4), z = rnd(-1, 1);
+          if (ball) { const d = Math.hypot(x, y, z) || 1, r = rnd(0.55, 1); x = (x / d) * r; y = (y / d) * r; z = (z / d) * r; }
+          pos.set([at.x + rnd(-spread, spread), at.y + rnd(-spread, spread) * 0.75, at.z + rnd(-spread, spread)], i * 3);
+          vel.set([x * speed, y * speed, z * speed], i * 3); col.set(palette[k % palette.length], i * 4); drop[i] = g; full[i] = life[i] = l || rnd(0.7, 1);
+        }
+      },
+      step(dt, t) {
+        for (let i = 0; i < N; i++) {
+          if (life[i] <= 0) { col[i * 4 + 3] = 0; continue; }
+          life[i] -= dt * fade; const j = i * 3, drag = 1 - dt * 0.9;
+          for (let a = 0; a < 3; a++) { pos[j + a] += vel[j + a] * dt; vel[j + a] *= drag; }
+          vel[j + 1] -= dt * drop[i];
+          col[i * 4 + 3] = Math.max(life[i], 0) * (twinkle ? 0.65 + 0.35 * Math.sin(t * 20 + i) : 0.6);
+        }
+        geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
+      },
+    };
   }
+  const GOLD = [1, 0.8, 0.42], FESTIVE = [[1, 0.3, 0.25], [1, 0.8, 0.35], [0.5, 1, 0.6], [1, 1, 1]];
+  const sparks = particles(1400, 0.45, 0.55, true), puffs = particles(420, 1.5, 0.5, false), flares = tv ? null : particles(1400, 1.05, 0.5, true, true);
+  const emit = (at, count, speed, palette) => sparks.emit(at, count, speed, { palette });
 
-  // ---------- lights
-  scene.add(new THREE.HemisphereLight(0x9cc0ff, 0x1c2a40, 1.1));
-  const moonLight = new THREE.DirectionalLight(0xd9e6ff, 1.8); moonLight.position.set(-25, 30, 25); scene.add(moonLight);
-
-  // ---------- snowy hills, trees, houses
-  const ridge = (x, z, s, a) => a * (Math.sin(x * 0.06 + s) + 0.55 * Math.sin(x * 0.17 + s * 1.9) + 0.35 * Math.sin(z * 0.25 + x * 0.04 + s));
-  function hill(color, zc, y0, amp, seed, depth) {
-    const g = new THREE.PlaneGeometry(300, depth, 150, 20); g.rotateX(-Math.PI / 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, y0 + ridge(p.getX(i), p.getZ(i) + zc, seed, amp));
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat(color, { roughness: 1 })); m.position.z = zc; scene.add(m);
-    return { h: (x, z) => y0 + ridge(x, z, seed, amp), zc, depth };
-  }
-  const far = hill(0x5f7d9e, -80, -5, 3.4, 1.3, 50);
-  const mid = hill(0xa9bed4, -45, -6.5, 2.3, 4.1, 36);
-  const near = hill(0xe6eef6, -12, -7.5, 1.1, 7.7, 34);
-
-  const pine = mat(0x1b4434), trunk = mat(0x4a3020), snowCap = mat(0xf2f6fb);
-  function tree(x, z, layer, s) {
-    const t = new THREE.Group();
-    t.add(mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.6, 5), trunk, 0, 0.3, 0));
-    t.add(mesh(new THREE.ConeGeometry(0.9, 1.6, 7), pine, 0, 1.2, 0));
-    t.add(mesh(new THREE.ConeGeometry(0.7, 1.3, 7), pine, 0, 1.9, 0));
-    t.add(mesh(new THREE.ConeGeometry(0.32, 0.5, 7), snowCap, 0, 2.5, 0));
-    t.position.set(x, layer.h(x, z) - 0.1, z); t.scale.setScalar(s); t.rotation.y = Math.random() * 6;
-    scene.add(t);
-  }
-  for (let i = 0; i < 70; i++) {
-    const L = i % 2 ? mid : near, x = rnd(-80, 80);
-    if (tv && L === near && Math.abs(x) < 9) continue; // keep the big tree clear on the TV
-    tree(x, L.zc + rnd(-L.depth / 2.5, L.depth / 3), L, rnd(0.9, 1.9));
-  }
-  for (let i = 0; i < 50; i++) tree(rnd(-110, 110), far.zc + rnd(-15, 10), far, rnd(1.6, 2.6));
-
-  const windowMat = new THREE.MeshBasicMaterial({ color: 0xffc56b });
-  for (const [x, z] of [[-26, -38], [-17, -41], [14, -36], [22, -42], [31, -37], [-6, -44]]) {
-    const house = new THREE.Group();
-    house.add(mesh(new THREE.BoxGeometry(2, 1.4, 1.6), mat(0x6b3f2e), 0, 0.7, 0));
-    const roof = mesh(new THREE.ConeGeometry(1.65, 1.1, 4), snowCap, 0, 1.95, 0); roof.rotation.y = Math.PI / 4; roof.scale.z = 0.85; house.add(roof);
-    house.add(mesh(new THREE.PlaneGeometry(0.42, 0.42), windowMat, -0.45, 0.75, 0.81));
-    house.add(mesh(new THREE.PlaneGeometry(0.42, 0.42), windowMat, 0.45, 0.75, 0.81));
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb04a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
-    glow.position.set(0, 0.8, 1.2); glow.scale.setScalar(3.4); house.add(glow);
-    house.position.set(x, mid.h(x, z) - 0.15, z); house.rotation.y = rnd(-0.3, 0.3);
-    scene.add(house);
-  }
+  const valley = createValley({ scene, camera, CAM, tv, mat, mesh, glowTex, sparks: sparks.emit, puffs: puffs.emit, flares: flares?.emit || sparks.emit, onFound, onTime, sound });
+  const { near } = valley, trunk = mat(0x4a3020);
 
   // ---------- the sleigh (built facing +z)
   const sleighRig = new THREE.Group(), lamps = [];
@@ -191,27 +160,15 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     new THREE.Vector3(44, 10.5, -6), new THREE.Vector3(16, 12, -9), new THREE.Vector3(-8, 10, -7), new THREE.Vector3(-40, 11.5, -8),
     new THREE.Vector3(-60, 18, -55), new THREE.Vector3(60, 18, -55),
   ], true, 'centripetal');
+  const HOHO = ['Ho ho ho!', 'Special delivery!', 'Mind your heads!', 'Merry Christmas!'];
+  valley.setSleigh(sleigh);
+  valley.pokable(sleighRig, 3.4, 0, 1.2, 2, () => { // presents float down on parachutes
+    sound('hoho'); valley.found('sleigh'); valley.say(sleigh, 4.2, pick(HOHO), 2.4);
+    if (!isStill()) for (let i = 0; i < 3; i++) setTimeout(() => { if (sleigh.visible) valley.parcel(sleigh.position.clone(), new THREE.Vector3(rnd(-2, 2), 0, 0)); }, i * 260);
+  });
   const LOOP = 34, VISIBLE_U = 0.31; // the front arc across the sky is the first ~31% of the loop
   let flyStart = tv ? null : 0;
   sleigh.visible = !tv;
-
-  // ---------- particles: sleigh sparkle trail and confetti bursts share one pool
-  const N = 600, pPos = new Float32Array(N * 3), pCol = new Float32Array(N * 3), pBase = new Float32Array(N * 3), pLife = new Float32Array(N), pVel = new Float32Array(N * 3);
-  const pGeo = new THREE.BufferGeometry();
-  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
-  scene.add(new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.45, map: glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
-  let pNext = 0;
-  const GOLD = [1, 0.78, 0.4], FESTIVE = [[1, 0.25, 0.2], [1, 0.8, 0.35], [0.5, 1, 0.6], [1, 1, 1]];
-  function emit(at, count, speed, palette) {
-    if (QUALITY[level].still) return;
-    for (let k = 0; k < count; k++) {
-      const i = pNext; pNext = (pNext + 1) % N;
-      pPos.set([at.x + rnd(-0.4, 0.4), at.y + rnd(-0.3, 0.3), at.z + rnd(-0.4, 0.4)], i * 3);
-      pVel.set([rnd(-1, 1) * speed, rnd(-0.6, 1.4) * speed, rnd(-1, 1) * speed], i * 3);
-      pBase.set(palette ? palette[k % palette.length] : GOLD, i * 3);
-      pLife[i] = rnd(0.7, 1);
-    }
-  }
 
   // ---------- snow
   const SNOW = 2400, sPos = new Float32Array(SNOW * 3), sSpd = new Float32Array(SNOW);
@@ -235,7 +192,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   lid.position.y = 2.62; giftGroup.add(lid);
   const giftLight = new THREE.PointLight(0xfff0d6, 0, 24, 2); giftLight.position.set(3, 7, 17); scene.add(giftLight);
   // floats in the open sky between the title and the button
-  giftGroup.position.set(0, 2.9, 12); giftGroup.rotation.y = 0.6; giftGroup.visible = false; scene.add(giftGroup);
+  giftGroup.position.set(0, 2.3, 12); giftGroup.rotation.y = 0.6; giftGroup.visible = false; scene.add(giftGroup);
   const giftScale = spring(0.06, 0.8), giftWob = spring(0.12, 0.85);
   let lidVel = null;
   const giftTop = new THREE.Vector3();
@@ -267,7 +224,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   const LIGHTS = 190;
   {
     bigTree.visible = false; scene.add(bigTree);
-    const mound = mesh(new THREE.SphereGeometry(8, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xa9bbd0, { roughness: 1, flatShading: false }), 0, -2.2, 0);
+    const mound = mesh(new THREE.SphereGeometry(8, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf0f4fa, { roughness: 1, flatShading: false }), 0, -2.2, 0);
     mound.scale.y = 0.3; bigTree.add(mound);
     spin.add(mesh(new THREE.CylinderGeometry(0.42, 0.6, 2, 9), trunk, 0, 1, 0));
     spin.add(mesh(new THREE.ConeGeometry(TREE_R * 0.74, TREE_H - 1.6, 14), mat(0x0d2a20), 0, 1.4 + (TREE_H - 1.6) / 2, 0));
@@ -301,7 +258,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     starLight.position.copy(star.position); starLight.scale.setScalar(4.5); bigTree.add(starLight);
     const warm = new THREE.PointLight(0xffd9a8, 120, 26, 2); warm.position.set(4, 7, 9); bigTree.add(warm);
     const low = new THREE.PointLight(0xffc27a, 60, 16, 2); low.position.set(-3, 2.5, 8); bigTree.add(low);
-    if (tv) { bigTree.position.set(0, near.h(0, -2) + 1.9, -2); bigTree.scale.setScalar(0.88); } // clear of the ticker bar
+    if (tv) { bigTree.position.set(0, near.h(0, -2) + 1.6, -2); bigTree.scale.setScalar(0.88); } // clear of the ticker bar
   }
   const ornamentGeo = new THREE.SphereGeometry(0.31, 18, 14), boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const glossy = (c, e = 0.35) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.22, metalness: 0.25 });
@@ -419,6 +376,8 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   let onSay = null;
   function elfTalk() { // tells the page what the elf is saying and where its head is on the screen
     if (!onSay) return;
+    const s = valley.speech();
+    if (s) { s.obj.getWorldPosition(mouth); mouth.y += s.up; mouth.project(camera); return Math.abs(mouth.x) > 0.97 ? onSay('') : onSay(s.text, (mouth.x + 1) / 2 * innerWidth, (1 - mouth.y) / 2 * innerHeight); }
     if (!sayElf || !bigTree.visible) return onSay('');
     sayElf.g.localToWorld(mouth.set(0, 2.9, 0)).project(camera);
     onSay(sayElf.line, (mouth.x + 1) / 2 * innerWidth, (1 - mouth.y) / 2 * innerHeight);
@@ -495,6 +454,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio)); resize(); dirty = true;
     snowGeo.setDrawRange(0, q.snow);
     for (const l of lamps) l.visible = !q.lite;
+    valley.shadows(level < 2); renderer.shadowMap.needsUpdate = true;
     document.documentElement.classList.toggle('lite', Boolean(q.lite));
     if (!pinned) sessionStorage.setItem('quality', level);
   }
@@ -525,7 +485,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     for (const { leg, ph } of legs) leg.rotation.x = Math.sin(t * 11 + ph) * 0.7;
   }
 
-  let nextStar = rnd(4, 12), shoot = null;
+  let nextStar = rnd(4, 12), shoot = null, tick = 0;
   const clock = new THREE.Clock();
   function frame(now) {
     requestAnimationFrame(frame);
@@ -550,15 +510,9 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
       if (!still && sleigh.visible) { sleighRig.localToWorld(emitAt.set(0, 0.1, -1.6)); emit(emitAt, 4, 0.4); }
     }
 
-    for (let i = 0; i < N; i++) {
-      if (pLife[i] <= 0) { pCol[i * 3] = pCol[i * 3 + 1] = pCol[i * 3 + 2] = 0; continue; }
-      pLife[i] -= dt * 0.55;
-      for (let a = 0; a < 3; a++) pPos[i * 3 + a] += pVel[i * 3 + a] * dt;
-      pVel[i * 3 + 1] -= dt * 0.8;
-      const l = Math.max(pLife[i], 0) * (0.6 + 0.4 * Math.sin(t * 20 + i));
-      for (let a = 0; a < 3; a++) pCol[i * 3 + a] = pBase[i * 3 + a] * l;
-    }
-    pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = true;
+    valley.update(dt, t, still);
+    if (level < 2 && ++tick % 3 === 0) renderer.shadowMap.needsUpdate = true; // every third frame is enough for shadows
+    sparks.step(dt, t); puffs.step(dt, t); flares?.step(dt, t);
 
     if (!still) {
       for (let i = 0; i < QUALITY[level].snow; i++) {
@@ -583,7 +537,7 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
     const cx = still ? 0 : camX.step(), cy = still ? 0 : camY.step();
     camera.position.set(CAM.x + cx * 1.8, CAM.y - cy * 0.9, CAM.z); camera.lookAt(LOOK); camera.updateMatrixWorld();
     elfTalk();
-    if (!still && (nextStar -= dt) < 0) { // now and then, a shooting star
+    if (!still && !valley.isDay() && (nextStar -= dt) < 0) { // now and then, a shooting star
       nextStar = rnd(9, 30); shoot = { t: 0, x: rnd(-22, 10), y: rnd(15, 19), dx: rnd(16, 26) };
     }
     if (shoot) { shoot.t += dt; emitAt.set(shoot.x + shoot.dx * shoot.t, shoot.y - 5 * shoot.t, -14); emit(emitAt, 5, 0.15, [[1, 1, 1], [0.8, 0.9, 1]]); if (shoot.t > 0.8) shoot = null; }
@@ -591,5 +545,8 @@ export function createScene(canvas, { mode = 'hero' } = {}) {
   }
   requestAnimationFrame(frame);
 
-  return { sleepWhen: (test) => { asleep = test; }, quality: () => level, gift, setTree, flyBy, standTreeIn: (box) => { treeBox = box; }, turnTree, pokeTree, holdTree: (on) => { held = on; if (on) yawVel = 0; }, elvesSay: (list, show) => { lines = list; onSay = show; } };
+  // poking the world itself: the page passes on clicks and drags that landed on the sky or the snow
+  const wake = (f) => (...a) => { dirty = true; return f(...a, innerWidth, innerHeight); };
+  const world = { poke: wake(valley.poke), under: wake(valley.under), dragOrb: wake(valley.dragOrb), drag: valley.drag, hour: valley.hour, isDay: valley.isDay, setHour: (h) => { dirty = true; valley.setHour(h); }, goTo: (h) => { dirty = true; valley.goTo(h); }, pause: valley.pause, show: valley.show, party: valley.party };
+  return { valley: world, sleepWhen: (test) => { asleep = test; }, quality: () => level, gift, setTree, flyBy, standTreeIn: (box) => { treeBox = box; }, turnTree, pokeTree, holdTree: (on) => { held = on; if (on) yawVel = 0; }, elvesSay: (list, show) => { lines = list; onSay = show; } };
 }

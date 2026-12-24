@@ -78,6 +78,15 @@ const EFFECTS = {
   seal: (t) => { tone(95, t, 0.28, 0.5).frequency.exponentialRampToValueAtTime(45, t + 0.2); },
   post: (t) => { hiss(t, 0.35, 0.2, 900); jingle(t + 0.2, 0.02); },
   catch: (t) => { tone(880, t, 0.15, 0.1); tone(1320, t + 0.07, 0.2, 0.1); },
+  snow: (t) => { hiss(t, 0.2, 0.22, 1500); hiss(t + 0.03, 0.12, 0.16, 600); },
+  throw: (t) => hiss(t, 0.3, 0.07, 1100),
+  bell: (t) => { tone(1568, t, 0.9, 0.09); tone(2350, t, 0.5, 0.04); tone(1319, t + 0.18, 1, 0.08); },
+  boing: (t) => { const o = tone(190, t, 0.38, 0.2, 'triangle'); o.frequency.exponentialRampToValueAtTime(520, t + 0.16); o.frequency.exponentialRampToValueAtTime(260, t + 0.36); },
+  hoho: (t) => [0, 0.27, 0.54].forEach((d, i) => { const o = tone([150, 138, 118][i], t + d, 0.24, 0.26, 'triangle'); o.frequency.exponentialRampToValueAtTime([120, 110, 88][i], t + d + 0.2); }),
+  hoot: (t) => [[0, 0.22], [0.32, 0.6]].forEach(([d, l]) => tone(392, t + d, l, 0.14).frequency.linearRampToValueAtTime(349, t + d + l)),
+  whistle: (t) => [740, 932, 1109].forEach((f) => { tone(f, t, 0.35, 0.05, 'triangle'); tone(f, t + 0.45, 0.8, 0.05, 'triangle'); }),
+  fizz: (t) => { hiss(t, 0.5, 0.05, 4200); tone(420, t, 0.55, 0.03).frequency.exponentialRampToValueAtTime(1500, t + 0.5); },
+  boom: (t) => { hiss(t, 0.9, 0.3, 240); tone(70, t, 0.5, 0.4).frequency.exponentialRampToValueAtTime(36, t + 0.4); hiss(t + 0.15, 0.7, 0.05, 5200); },
   reveal: (t) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.11, 1.1, 0.12, 'triangle')),
 };
 export function effect(name) {
