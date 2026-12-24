@@ -516,6 +516,31 @@ app.put(
 const TAG_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const tagCode = () => "SANTA-" + Array.from({ length: 10 }, () => TAG_ALPHABET[crypto.randomInt(TAG_ALPHABET.length)]).join("");
 
+// Fix a wrong email, also after the scramble: same person, same match, same gift tag.
+app.put(
+  "/api/hr/people/:id/email",
+  ...hr(async (req) => {
+    const p = q("SELECT * FROM people WHERE id = ? AND active = 1").get(String(req.params.id));
+    if (!p) return { status: 404, body: { error: "That person isn't on the list" } };
+    const email = normalEmail(req.body?.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return { status: 400, body: { error: "That email looks wrong" } };
+    const other = q("SELECT id, name, active FROM people WHERE email = ? AND id <> ?").get(email, p.id);
+    if (other?.active) return { status: 409, body: { error: `${email} already belongs to ${other.name}` } };
+    transaction(() => {
+      if (other) q("UPDATE people SET email = id || '#old' WHERE id = ?").run(other.id); // someone no longer on the list
+      q("UPDATE people SET email = ? WHERE id = ?").run(email, p.id);
+      q("DELETE FROM otps WHERE email = ?").run(p.email); // a code sent to the old address stops working
+    });
+    let invited = false;
+    if (req.body?.invite === true && activeDraw()) {
+      try { await sendMail(email, "invite", { name: p.name, event: eventInfo() }, "message=invite"); invited = true; }
+      catch (error) { console.error(`Invite to ${email} failed:`, error.message); }
+      invited &&= Boolean(mailer); // with email off, the invite is only written to the log
+    }
+    return { email, invited };
+  })
+);
+
 app.post(
   "/api/hr/draw",
   ...hr(() => {

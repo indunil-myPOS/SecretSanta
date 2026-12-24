@@ -138,6 +138,20 @@ async function signIn(email) {
   const names = Object.values(view).map((v) => v.match.name).sort();
   assert.deepEqual(names, people.map((p) => p.name).sort(), "everyone gives and gets exactly once");
   assert.ok(Object.values(view).every((v) => v.match.name !== v.me.name), "nobody draws themselves");
+  // --- HR fixes a wrong email after the scramble: same person, same match, old address stops working
+  assert.equal((await call("PUT", "/api/hr/people/E2/email", { body: { email: "new2@example.invalid" } })).status, 401, "needs HR");
+  assert.equal((await call("PUT", "/api/hr/people/E2/email", { hr, body: { email: "three@example.invalid" } })).status, 409, "can't take someone else's email");
+  assert.equal((await call("PUT", "/api/hr/people/E2/email", { hr, body: { email: "nope" } })).status, 400);
+  assert.equal((await call("PUT", "/api/hr/people/NOBODY/email", { hr, body: { email: "x@example.invalid" } })).status, 404);
+  log.length = 0;
+  assert.deepEqual((await call("PUT", "/api/hr/people/E2/email", { hr, body: { email: " New2@Example.invalid ", invite: true } })).body, { email: "new2@example.invalid", invited: false }, "email is off in the test, so nothing was really sent");
+  await sleep(100);
+  assert.ok(log.some((l) => l.includes("to=new2@example.invalid") && l.includes("invited")), "invite went to the new address");
+  assert.equal((await call("GET", "/api/me", { cookie: await signIn("new2@example.invalid") })).body.match.name, view.E2.match.name, "same match after the change");
+  log.length = 0;
+  await call("POST", "/api/auth/request", { body: { email: "two@example.invalid" } });
+  await sleep(100);
+  assert.ok(!log.some((l) => l.includes("two@example.invalid")), "the old address gets no code");
   const santaOfOne = Object.keys(view).find((id) => view[id].match.name === "Tester One");
   assert.equal(view[santaOfOne].match.wishlist.love1, "Coffee", "Santa sees their match's wishlist");
   assert.equal(view[santaOfOne].match.company, "24X7Retail", "and which company they work for");

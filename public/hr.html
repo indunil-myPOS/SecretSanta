@@ -88,7 +88,10 @@ h1,h2{font-family:var(--display);font-weight:400;margin:0}
 .people li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:14px 4px;border-bottom:1px solid var(--line)}
 .people .name{font-weight:700;font-size:16px}
 .people .sub{grid-column:1;font-size:13px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.people .badge{grid-row:1/span 2;grid-column:2;align-self:center}
+.people .badge{grid-row:1;grid-column:2;align-self:center;justify-self:end}
+.people .edit{grid-row:2;grid-column:2;justify-self:end;border:0;background:none;padding:2px 0;font:inherit;font-size:13px;font-weight:600;color:var(--gold);text-decoration:underline;cursor:pointer}
+#email-form .input{width:100%;margin:6px 0 14px}
+#email-form .tick{display:flex;gap:10px;align-items:center;margin:0 0 6px}
 .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
 .badge.waiting{background:rgba(244,235,218,.1);color:var(--muted)}
 .badge.gifted{background:rgba(221,178,87,.18);color:var(--gold)}
@@ -266,12 +269,13 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
         </div>
       </div>
       <div class="toolbar">
-        <input class="search" id="search" type="search" placeholder="Search name or department" aria-label="Search people">
+        <input class="search" id="search" type="search" placeholder="Search name, email or department" aria-label="Search people">
         <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
         <button type="button" class="chip" data-filter="waiting" aria-pressed="false">Not handed in</button>
         <button type="button" class="chip" data-filter="gifted" aria-pressed="false">Handed in</button>
         <button type="button" class="chip" data-filter="delivered" aria-pressed="false">Got their gift</button>
       </div>
+      <p class="status" role="status" id="people-note"></p>
       <ul class="people" id="people"></ul>
     </section>
 
@@ -374,6 +378,19 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
 
 <div id="sheet" aria-hidden="true"></div>
 
+<dialog class="confirm" id="email-dialog" aria-labelledby="email-title">
+  <form id="email-form">
+    <h3 id="email-title"></h3>
+    <p id="email-now" style="margin:0 0 12px;overflow-wrap:anywhere"></p>
+    <label for="email-new" style="font-weight:700">New email</label>
+    <input class="input" id="email-new" type="email" required autocomplete="off" inputmode="email" maxlength="254">
+    <p id="email-invite-row" class="tick"><input type="checkbox" id="email-invite"><label for="email-invite">Send them the invite email now</label></p>
+    <p style="margin:0 0 4px;font-size:14px">Their match and gift tag stay the same.</p>
+    <p class="status" role="status" id="email-status"></p>
+    <div class="actions"><button type="button" class="btn ghost-dark" id="email-cancel">Cancel</button><button class="btn red" id="email-save">Save email</button></div>
+  </form>
+</dialog>
+
 <dialog class="confirm" id="confirm">
   <h3 id="confirm-title"></h3>
   <p id="confirm-body"></p>
@@ -474,18 +491,42 @@ textarea.paste{width:100%;min-height:120px;border-radius:12px;border:1.5px solid
     const q = $('#search').value.trim().toLowerCase();
     const rows = overview.people
       .filter(FILTERS[filter])
-      .filter((x) => !q || `${x.name} ${x.department} ${x.company}`.toLowerCase().includes(q))
+      .filter((x) => !q || `${x.name} ${x.email} ${x.department} ${x.company}`.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
     const list = $('#people');
     list.replaceChildren(...rows.map((x) => {
       const li = document.createElement('li');
       const name = document.createElement('span'); name.className = 'name'; name.textContent = x.name;
-      const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = `${[titleCase(x.department), x.company].filter(Boolean).join(' · ') || 'No department'} · ${x.signedIn ? 'signed in' : 'not signed in yet'}${x.gotGift ? ' · got their gift' : ''}`;
+      const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = `${x.email} · ${[titleCase(x.department), x.company].filter(Boolean).join(' · ') || 'No department'} · ${x.signedIn ? 'signed in' : 'not signed in yet'}${x.gotGift ? ' · got their gift' : ''}`;
       const badge = document.createElement('span'); badge.className = `badge ${x.handedIn ? 'gifted' : 'waiting'}`; badge.textContent = x.handedIn ? 'Handed in' : 'Not handed in';
-      li.append(name, badge, sub); return li;
+      const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'edit'; edit.textContent = 'Change email'; edit.setAttribute('aria-label', `Change email for ${x.name}`);
+      edit.addEventListener('click', () => changeEmail(x));
+      li.append(name, badge, sub, edit); return li;
     }));
     if (!rows.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = overview.people.length ? 'Nobody matches.' : 'No people yet. Upload them in Setup.'; list.append(li); }
   }
+  // a wrong address: same person, same match, only the email changes
+  function changeEmail(x) {
+    const d = $('#email-dialog');
+    $('#email-title').textContent = `Change email for ${x.name}`;
+    $('#email-now').textContent = `Now: ${x.email}`;
+    $('#email-new').value = ''; $('#email-status').textContent = '';
+    $('#email-invite').checked = !x.signedIn; $('#email-invite-row').hidden = !overview.version;
+    d.dataset.id = x.id; d.showModal(); $('#email-new').focus();
+  }
+  $('#email-cancel').addEventListener('click', () => $('#email-dialog').close());
+  $('#email-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = $('#email-dialog'), save = $('#email-save');
+    save.disabled = true; $('#email-status').textContent = 'Saving…';
+    try {
+      const r = await api(`/api/hr/people/${encodeURIComponent(d.dataset.id)}/email`, { email: $('#email-new').value, invite: $('#email-invite').checked }, 'PUT');
+      const person = overview.people.find((p) => p.id === d.dataset.id); if (person) person.email = r.email;
+      renderPeople(); d.close();
+      $('#people-note').textContent = r.invited ? `Saved. The invite is on its way to ${r.email}.` : $('#email-invite').checked && overview.version ? `Saved, but the invite to ${r.email} didn’t send. Send it from Setup, or ask them to sign in on the site.` : `Saved. They can sign in with ${r.email} now.`;
+    } catch (err) { if (err.message !== 'Signed out') $('#email-status').textContent = err.message; }
+    finally { save.disabled = false; }
+  });
   $('#search').addEventListener('input', renderPeople);
   document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
     filter = c.dataset.filter;
